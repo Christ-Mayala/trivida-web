@@ -5,6 +5,7 @@ import { AuthProvider } from '@/context/AuthProvider';
 import { DataProvider } from '@/context/DataProvider';
 import { OnboardingProvider } from '@/context/OnboardingProvider';
 import { PwaRegister } from '@/components/PwaRegister';
+import { ScrollToTop } from '@/components/ScrollToTop';
 
 export const metadata: Metadata = {
   title: 'Trivida — Gestion financière',
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </AuthProvider>
         </ThemeProvider>
         <PwaRegister />
+        <ScrollToTop />
       </body>
     </html>
   );

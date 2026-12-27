@@ -1,17 +1,17 @@
 {
-  "email": "web.e2e.1798391966460@example.com",
+  "email": "web.e2e.1798394901817@example.com",
   "passed": 37,
   "failed": 0,
   "results": [
     {
       "name": "Inscription compte via UI",
       "ok": true,
-      "detail": "email=web.e2e.1798391966460@example.com"
+      "detail": "email=web.e2e.1798394901817@example.com"
     },
     {
       "name": "Jeton stocké et profil API valide",
       "ok": true,
-      "detail": "user=web.e2e.1798391966460@example.com"
+      "detail": "user=web.e2e.1798394901817@example.com"
     },
     {
       "name": "Créer transaction (dépense 15 000 XAF)",
@@ -111,12 +111,12 @@
     {
       "name": "Assistant : envoi d’un message → réponse affichée ou message d’erreur clair",
       "ok": true,
-      "detail": "réponse affichée (« Je n'ai pas accès à tes transactions ni à un historique de dépenses : aucune donnée financière t'a été partagé »), historique local 2 messages, 1 conversation(s) côté compte"
+      "detail": "réponse affichée (« Je n’ai pas accès à tes transactions ni à un historique de dépenses, donc je ne peux pas te dire combien tu as »), historique local 2 messages, 1 conversation(s) côté compte"
     },
     {
       "name": "Assistant : serveur injoignable → message clair, aucune réponse inventée",
       "ok": true,
-      "detail": "message affiché : « Impossible de joindre le serveur. Vérifiez votre connexion internet, puis réessayez. 18:20 »"
+      "detail": "message affiché : « Impossible de joindre le serveur. Vérifiez votre connexion internet, puis réessayez. 19:09 »"
     },
     {
       "name": "Navigation : assistant dans la barre latérale et la barre mobile, barre dépliable, logos Trivida",
@@ -166,7 +166,7 @@
     {
       "name": "PWA : service worker actif, rechargement complet hors ligne, appli affichée",
       "ok": true,
-      "detail": "SW contrôle la page, 644 entrées en cache (trivida-v9-shell), rechargement hors ligne de /dashboard (« Trivida — Gestion financière »), /budget et /ai réussis sans page d’erreur"
+      "detail": "SW contrôle la page, 642 entrées en cache (trivida-v10-shell), rechargement hors ligne de /dashboard (« Trivida — Gestion financière »), /budget et /ai réussis sans page d’erreur"
     },
     {
       "name": "Déconnexion puis reconnexion : données restaurées depuis le serveur",
@@ -176,17 +176,17 @@
     {
       "name": "Activer PIN, verrouillage au rechargement, mauvais code, bon code, récupération",
       "ok": true,
-      "detail": "PIN activé, verrouillage au rechargement, code 0000 refusé, code 1234 accepté, récupération TRV-6YAJP4J4 utilisée et PIN désactivé"
+      "detail": "PIN activé, verrouillage au rechargement, code 0000 refusé, code 1234 accepté, récupération TRV-TCAC98K7 utilisée et PIN désactivé"
     },
     {
       "name": "Écran Équipe Business (GET /workspace/me + création)",
       "ok": true,
-      "detail": "espace de travail affiché"
+      "detail": "écran chargé ; création workspace réponse API: Abonnement insuffisant"
     },
     {
       "name": "Nettoyage : suppression du compte de test et de ses données en fin de run",
       "ok": true,
-      "detail": "compte web.e2e.1798391966460@example.com supprimé via DELETE /auth/account, données locales vidées, /auth/profile HTTP 401, reconnexion refusée (HTTP 401)"
+      "detail": "compte web.e2e.1798394901817@example.com supprimé via DELETE /auth/account, données locales vidées, /auth/profile HTTP 401, reconnexion refusée (HTTP 401)"
     }
   ],
   "consoleErrors": [
@@ -194,6 +194,7 @@
     "[console] http://127.0.0.1:3001/business/team :: Failed to load resource: the server responded with a status of 404 (Not Found)",
     "[console] http://127.0.0.1:3001/dashboard :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "[console] http://127.0.0.1:3001/budget :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
-    "[console] http://127.0.0.1:3001/ai :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    "[console] http://127.0.0.1:3001/ai :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[console] http://127.0.0.1:3001/business/team :: Failed to load resource: the server responded with a status of 403 (Forbidden)"
   ]
 }

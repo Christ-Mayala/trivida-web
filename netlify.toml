@@ -1,0 +1,42 @@
+# Configuration Netlify pour Trivida (Next.js 15 App Router)
+# Site attendu : https://trivida.netlify.app (origine autorisée par l'API dryApi en ligne).
+# Si le domaine change, mettre à jour ALLOWED_ORIGINS / CORS_ORIGINS côté API (Render)
+# et l'origine de l'API ci-dessous si NEXT_PUBLIC_API_URL change.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Intégrée au bundle au moment du build (variable NEXT_PUBLIC_*).
+  NEXT_PUBLIC_API_URL = "https://dryapi.onrender.com/api/v1/trivida"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# En-têtes de sécurité appliqués à toutes les réponses.
+# La CSP reprend celle de next.config.ts en production (API en ligne).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dryapi.onrender.com https://api.frankfurter.app https://latest.currency-api.pages.dev; worker-src 'self' blob:; manifest-src 'self'; media-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), gyroscope=(), magnetometer=(), accelerometer=(), browsing-topics=()"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+    X-DNS-Prefetch-Control = "on"
+
+# Le service worker ne doit jamais rester en cache long : il doit pouvoir se mettre à jour.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"

@@ -111,6 +111,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setCollapsed(storage.get('sidebar_collapsed') === 'true');
   }, []);
 
+  // Ferme le menu mobile à chaque changement de page (navigation, bouton retour…).
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  // Surligne uniquement l'entrée la plus précise (ex. /business/team n'allume pas aussi /business).
+  const isNavActive = (href: string) => {
+    if (pathname === href) return true;
+    if (!pathname.startsWith(`${href}/`)) return false;
+    return !SIDEBAR_SECTIONS.some((section) =>
+      section.items.some(
+        (item) =>
+          item.href !== href &&
+          item.href.startsWith(`${href}/`) &&
+          (pathname === item.href || pathname.startsWith(`${item.href}/`)),
+      ),
+    );
+  };
+
   const toggleSidebar = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -161,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="nav-section">{section.title}</div>
               {section.items.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const active = isNavActive(item.href);
                 return (
                   <Link
                     key={item.href}
@@ -170,6 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={`nav-item ${active ? 'active' : ''}`}
                     title={collapsed ? item.label : undefined}
                     aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
                   >
                     <Icon size={18} />
                     <span className="nav-label">{item.label}</span>
@@ -247,13 +267,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="nav-section">{section.title}</div>
                 {section.items.map((item) => {
                   const Icon = item.icon;
-                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const active = isNavActive(item.href);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
                       prefetch
                       className={`nav-item ${active ? 'active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
                       onClick={() => setMobileMenuOpen(false)}
                     >
                       <Icon size={18} />
@@ -276,7 +297,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           const Icon = tab.icon;
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           return (
-            <Link key={tab.href} href={tab.href} prefetch className={active ? 'active' : ''} aria-label={tab.label}>
+            <Link
+              key={tab.href}
+              href={tab.href}
+              prefetch
+              className={active ? 'active' : ''}
+              aria-label={tab.label}
+              aria-current={active ? 'page' : undefined}
+            >
               <Icon size={21} />
               <span>{tab.label}</span>
             </Link>
