@@ -1,5 +1,5 @@
 /* Service worker Trivida — cache de l'application pour un fonctionnement hors ligne complet. */
-const VERSION = 'trivida-v9';
+const VERSION = 'trivida-v10';
 const CACHE = `${VERSION}-shell`;
 
 const CORE_ROUTES = [
@@ -28,6 +28,7 @@ const CORE_ROUTES = [
   '/settings',
   '/settings/pin',
   '/about',
+  '/privacy',
 ];
 
 const STATIC_FILES = [
