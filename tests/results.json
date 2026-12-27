@@ -1,0 +1,199 @@
+{
+  "email": "web.e2e.1798391966460@example.com",
+  "passed": 37,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Inscription compte via UI",
+      "ok": true,
+      "detail": "email=web.e2e.1798391966460@example.com"
+    },
+    {
+      "name": "Jeton stocké et profil API valide",
+      "ok": true,
+      "detail": "user=web.e2e.1798391966460@example.com"
+    },
+    {
+      "name": "Créer transaction (dépense 15 000 XAF)",
+      "ok": true,
+      "detail": "transaction visible dans la liste"
+    },
+    {
+      "name": "Créer objectif d'épargne + épargner 5 000",
+      "ok": true,
+      "detail": "objectif créé, 5 000 XAF épargnés"
+    },
+    {
+      "name": "Créer dette (on me doit 20 000) + transaction loan_out",
+      "ok": true,
+      "detail": "dette + transaction Prêt accordé créées"
+    },
+    {
+      "name": "Créer activité Business + recette + classement",
+      "ok": true,
+      "detail": "recette 30 000 enregistrée, classement OK"
+    },
+    {
+      "name": "Créer client + facture + encaisser",
+      "ok": true,
+      "detail": "client, facture FAC-2026-0001 encaissée"
+    },
+    {
+      "name": "Facture payée : statut mobile « payé » affiché comme payée, impayées exactes",
+      "ok": true,
+      "detail": "statut stocké « payé » + transaction de revenu (1), badge Payée, 0 impayée sur /invoices et /dashboard"
+    },
+    {
+      "name": "Épargne : modifier un objectif existant (nom, cible, montant) + ajustement lié",
+      "ok": true,
+      "detail": "objectif renommé, cible 150 000 et solde 7 000 enregistrés, ajustement Épargne 2 000 créé"
+    },
+    {
+      "name": "Types de transaction : créer un revenu, changer son type en dépense, supprimer",
+      "ok": true,
+      "detail": "revenu créé, modifié en dépense 6 000 Alimentation, puis supprimé"
+    },
+    {
+      "name": "Créer stock + modifier + supprimer",
+      "ok": true,
+      "detail": "stock créé puis quantité modifiée à 8"
+    },
+    {
+      "name": "Synchronisation push vers /sync/push",
+      "ok": true,
+      "detail": "pull OK: 8 changements, entités=transaction,debt,savings_goal; refusées par l'API (activity,activity_recette,customer,invoice,stock): Fonctionnalité Business réservée à un abonnement Premium ou Business"
+    },
+    {
+      "name": "Données conservées après rechargement",
+      "ok": true,
+      "detail": "transactions et objectif toujours présents après F5"
+    },
+    {
+      "name": "Création hors ligne puis synchronisation au retour en ligne",
+      "ok": true,
+      "detail": "en attente hors ligne=1, poussé puis tiré par le serveur"
+    },
+    {
+      "name": "Exports PDF, Excel et CSV depuis Transactions",
+      "ok": true,
+      "detail": "trivida-transactions-30_derniers_jours_28_nov_27_d_c_.pdf (14849 o), trivida-transactions-30_derniers_jours_28_nov_27_d_c_.xlsx (19456 o), trivida-transactions-30_derniers_jours_28_nov_27_d_c_.csv (635 o)"
+    },
+    {
+      "name": "Modifier un client et supprimer une transaction",
+      "ok": true,
+      "detail": "client renommé, transaction créée puis supprimée (disparition immédiate, après pull et après rechargement) et synchro OK"
+    },
+    {
+      "name": "Supprimer la transaction d’un prêt supprime la dette ; supprimer un remboursement remet la dette en non payée",
+      "ok": true,
+      "detail": "remboursement supprimé → dette 15 000 repassée en attente ; prêt supprimé → dette Jean Test et transactions liées supprimées puis recréée"
+    },
+    {
+      "name": "Guide complet + tutoriel interactif (navigation, suivant, passer)",
+      "ok": true,
+      "detail": "8 sections, 51 étapes, bulle + spotlight (cible mise en évidence), navigation vers /dashboard, passage à l’étape suivante puis fermeture"
+    },
+    {
+      "name": "Mon budget : limite mensuelle + limite catégorie + écart affiché",
+      "ok": true,
+      "detail": "limite mensuelle 60 000 + limite Alimentation 10 000 enregistrées ; dépassement de 5 000 signalé"
+    },
+    {
+      "name": "Prévision : ajouter un flux dû, prévision, ajouter à l’historique",
+      "ok": true,
+      "detail": "flux créé, prévision 30 jours affichée, transaction créée une seule fois, échéance avancée d’un mois"
+    },
+    {
+      "name": "Simulateurs complets : objectif, achat, épargne, dette, investissement",
+      "ok": true,
+      "detail": "objectif=4 scénarios ; achat=impact budget+objectif+3 scénarios ; épargne=3 scénarios ; dette=3 étapes+exemple+scénario accéléré ; investissement=3 scénarios+Monte-Carlo"
+    },
+    {
+      "name": "Assistant : envoi d’un message → réponse affichée ou message d’erreur clair",
+      "ok": true,
+      "detail": "réponse affichée (« Je n'ai pas accès à tes transactions ni à un historique de dépenses : aucune donnée financière t'a été partagé »), historique local 2 messages, 1 conversation(s) côté compte"
+    },
+    {
+      "name": "Assistant : serveur injoignable → message clair, aucune réponse inventée",
+      "ok": true,
+      "detail": "message affiché : « Impossible de joindre le serveur. Vérifiez votre connexion internet, puis réessayez. 18:20 »"
+    },
+    {
+      "name": "Navigation : assistant dans la barre latérale et la barre mobile, barre dépliable, logos Trivida",
+      "ok": true,
+      "detail": "lien /ai dans la barre latérale et la barre mobile (6 onglets), barre réduite à 76 px puis rétablie, logos chargés"
+    },
+    {
+      "name": "Synchronisation : ni URL ni bloc « Fonctionnement » technique, explication hors ligne simple",
+      "ok": true,
+      "detail": "aucune URL ni adresse serveur ; explication « Fonctionnement hors ligne » affichée"
+    },
+    {
+      "name": "Profil : mêmes sections/labels que le mobile, clé IA du compte affichée et modifiable, pays et devise",
+      "ok": true,
+      "detail": "14 sections dans l’ordre mobile (13 attendues), clé IA du compte affichée/activée, modifiée (œil) puis effacée, pays CM→CG et devise EUR→XAF enregistrés localement et sur /intel/preferences"
+    },
+    {
+      "name": "Connexion Google : boutons login/register → vraie route dryApi /api/auth/google (redirection OAuth)",
+      "ok": true,
+      "detail": "route dryApi active (302 → accounts.google.com/o/oauth2, client_id Google configuré) ; boutons login et register redirigent vers cette route"
+    },
+    {
+      "name": "Calculatrice intelligente : calcul, TVA du pays, conversion de devises",
+      "ok": true,
+      "detail": "7×8=56 ; TVA 18,9 % sur 10 000 HT → TVA 1 890 / TTC 11 890 XAF ; conversion affichée: 65 595.70 XAF"
+    },
+    {
+      "name": "Captures écran par écran (1440x900 et 390x844, clair et sombre)",
+      "ok": true,
+      "detail": "120 captures"
+    },
+    {
+      "name": "Aucun débordement horizontal",
+      "ok": true,
+      "detail": "0 débordement"
+    },
+    {
+      "name": "Captures login et register (contexte vierge)",
+      "ok": true,
+      "detail": "8 captures"
+    },
+    {
+      "name": "PWA : manifeste complet, icônes du logo Trivida (dont maskable), favicon",
+      "ok": true,
+      "detail": "Trivida — Gestion financière · standalone · 5 icônes (any + maskable), 8 fichiers servis en 200"
+    },
+    {
+      "name": "PWA : service worker actif, rechargement complet hors ligne, appli affichée",
+      "ok": true,
+      "detail": "SW contrôle la page, 644 entrées en cache (trivida-v9-shell), rechargement hors ligne de /dashboard (« Trivida — Gestion financière »), /budget et /ai réussis sans page d’erreur"
+    },
+    {
+      "name": "Déconnexion puis reconnexion : données restaurées depuis le serveur",
+      "ok": true,
+      "detail": "local vidé à la déconnexion, transaction/objectifs/dettes restaurés par /sync/pull (clients Business restaurés=0, non exposés par l'API en plan gratuit)"
+    },
+    {
+      "name": "Activer PIN, verrouillage au rechargement, mauvais code, bon code, récupération",
+      "ok": true,
+      "detail": "PIN activé, verrouillage au rechargement, code 0000 refusé, code 1234 accepté, récupération TRV-6YAJP4J4 utilisée et PIN désactivé"
+    },
+    {
+      "name": "Écran Équipe Business (GET /workspace/me + création)",
+      "ok": true,
+      "detail": "espace de travail affiché"
+    },
+    {
+      "name": "Nettoyage : suppression du compte de test et de ses données en fin de run",
+      "ok": true,
+      "detail": "compte web.e2e.1798391966460@example.com supprimé via DELETE /auth/account, données locales vidées, /auth/profile HTTP 401, reconnexion refusée (HTTP 401)"
+    }
+  ],
+  "consoleErrors": [
+    "[console] http://127.0.0.1:3001/ai :: Failed to load resource: net::ERR_FAILED",
+    "[console] http://127.0.0.1:3001/business/team :: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[console] http://127.0.0.1:3001/dashboard :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[console] http://127.0.0.1:3001/budget :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[console] http://127.0.0.1:3001/ai :: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ]
+}

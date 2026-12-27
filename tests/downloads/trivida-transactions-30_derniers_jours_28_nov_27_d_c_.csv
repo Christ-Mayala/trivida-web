@@ -1,0 +1,7 @@
+﻿"Date";"Type";"Sens";"Catégorie";"Montant (XAF)";"Description/Notes";"Détails (Items)"
+"27/12/2026";"Retrait";"Sortie";"Retrait Épargne";"2000";"Ajustement Épargne (retrait): Fonds urgence";""
+"27/12/2026";"Dépense";"Sortie";"Épargne";"2000";"Ajustement Épargne: Fonds urgence modifié";""
+"27/12/2026";"Revenu";"Entrée";"Business";"12000";"Paiement Facture FAC-2026-0001";""
+"27/12/2026";"Prêt accordé";"Sortie";"Dette";"20000";"Prêt accordé - Jean Test";""
+"27/12/2026";"Dépense";"Sortie";"Épargne";"5000";"Épargne · Fonds urgence";""
+"27/12/2026";"Dépense";"Sortie";"Alimentation";"15000";"Test achat marché";""

@@ -1,0 +1,28 @@
+{
+  "id": "/dashboard",
+  "name": "Trivida — Gestion financière",
+  "short_name": "Trivida",
+  "description": "Gestion financière en XAF : dépenses, revenus, objectifs, dettes, factures, stock, rapports et assistant financier.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#006B4D",
+  "theme_color": "#006B4D",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Accueil", "short_name": "Accueil", "url": "/dashboard", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Assistant", "short_name": "Assistant", "url": "/ai", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Transactions", "short_name": "Transactions", "url": "/transactions", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
