@@ -625,19 +625,30 @@ await step('Assistant : envoi d’un message → réponse affichée ou message d
 });
 
 await step('Assistant : serveur injoignable → message clair, aucune réponse inventée', async () => {
+  // Attendre la fin du chargement initial (local + GET /ai/conversations) pour que
+  // l'hydratation de l'historique n'écrase pas le message envoyé pendant le test.
+  const conversationsLoaded = page.waitForResponse((r) => r.url().includes('/ai/conversations'), { timeout: 10000 }).catch(() => null);
   await page.goto(`${BASE}/ai`);
+  await conversationsLoaded;
   await page.waitForSelector('h1.page-title:has-text("Assistant")');
+  await page.waitForTimeout(300);
   await page.route('**/ai/chat', (route) => route.abort());
-  const before = await page.locator('.ai-msg.bot').count();
   await page.locator('textarea[aria-label="Message à envoyer à l’assistant"]').fill('Donne-moi un conseil.');
   await page.locator('button[aria-label="Envoyer le message"]').click();
-  await poll(async () => (await page.locator('.ai-msg.bot').count()) > before, 15000, 250);
-  await page.waitForFunction(() => !document.querySelector('.ai-loading'), null, { timeout: 15000 });
   const last = page.locator('.ai-msg.bot').last();
-  const cls = await last.getAttribute('class');
+  const settled = await poll(async () => {
+    const cls = (await last.getAttribute('class').catch(() => '')) || '';
+    const t = (await last.innerText().catch(() => '')) || '';
+    return cls.includes('error') && /Impossible de joindre le serveur/i.test(t);
+  }, 15000, 250);
+  if (!settled) {
+    const seen = await page.evaluate(() => [...document.querySelectorAll('.ai-msg.bot')].map((el) => ({ cls: el.className, text: (el.innerText || '').slice(0, 80) })));
+    throw new Error(`la panne réseau doit afficher une bulle d’erreur (${JSON.stringify(seen).slice(0, 200)})`);
+  }
+  await page.waitForFunction(() => !document.querySelector('.ai-loading'), null, { timeout: 15000 });
   const text = (await last.innerText()).trim();
-  if (!cls.includes('error')) throw new Error('la panne réseau doit afficher une bulle d’erreur');
-  if (!/Impossible de joindre le serveur/i.test(text)) throw new Error(`message réseau inattendu: ${text.slice(0, 160)}`);
+  const userLast = (await page.locator('.ai-msg.user').last().innerText().catch(() => '')).trim();
+  if (!/conseil/i.test(userLast)) throw new Error('message utilisateur non affiché');
   if (/conseil|épargner|budget/i.test(text)) throw new Error('réponse inventée malgré la panne');
   await page.unroute('**/ai/chat');
   return `message affiché : « ${text.replace(/\s+/g, ' ').slice(0, 110)} »`;
@@ -682,6 +693,13 @@ await step('Déconnexion puis reconnexion : données restaurées depuis le serve
   await page.fill('input[placeholder="Votre mot de passe"]', password);
   await page.click('button[type="submit"]');
   await page.waitForURL('**/dashboard', { timeout: 20000 });
+  // La déconnexion efface tous les drapeaux trivida_* : on marque à nouveau les
+  // mini-tutoriels comme vus pour qu'ils ne recouvrent pas /settings au nettoyage.
+  await page.evaluate(() => {
+    ['Dashboard', 'Business', 'Savings', 'DebtManagement', 'Transactions', 'Settings', 'About'].forEach((name) =>
+      localStorage.setItem(`trivida_guide_screentour_${name}`, 'true'),
+    );
+  });
   await page.goto(`${BASE}/transactions`);
   await poll(async () => (await page.locator('text=Alimentation').count()) > 0, 20000);
   const restored = await page.locator('text=Alimentation').count();
