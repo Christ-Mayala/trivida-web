@@ -1022,7 +1022,7 @@ await step('PWA : manifeste complet, icônes du logo Trivida (dont maskable), fa
 await step('PWA : service worker actif, rechargement complet hors ligne, appli affichée', async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${BASE}/dashboard`);
-  await page.waitForSelector('text=Solde disponible');
+  await page.waitForSelector('text=Fortune totale');
   const sw = await page.evaluate(async () => {
     if (!('serviceWorker' in navigator)) return { ok: false, reason: 'API absente' };
     const waitReady = (ms) => Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), ms))]);
@@ -1052,7 +1052,7 @@ await step('PWA : service worker actif, rechargement complet hors ligne, appli a
   // Rechargement complet de la page sans réseau : le service worker doit servir l’appli.
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
-  await page.waitForSelector('text=Solde disponible', { timeout: 12000 });
+  await page.waitForSelector('text=Fortune totale', { timeout: 12000 });
   await page.waitForSelector('a[href="/dashboard"]', { timeout: 8000 });
   const offlineTitle = await page.title();
   const offlineBody = await page.locator('body').innerText();

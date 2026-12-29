@@ -25,7 +25,7 @@ import { useData } from '@/context/DataProvider';
 import { useAuth } from '@/context/AuthProvider';
 import { useTheme } from '@/context/ThemeProvider';
 import { PageHeader, Card } from '@/components/ui';
-import { formatAmount, formatDate, getMonthDateRange, calculateBalance, getCategoryColor } from '@/lib/format';
+import { formatAmount, formatDate, getMonthDateRange, calculateFortune, getCategoryColor } from '@/lib/format';
 import { TRANSACTION_TYPE_LABELS, DEFAULT_MONTHLY_BUDGET } from '@/lib/constants';
 import { getSettings } from '@/lib/settings';
 import { storage } from '@/lib/storage';
@@ -60,7 +60,11 @@ export default function DashboardPage() {
     [transactions, month.start, month.end],
   );
 
-  const totalBalance = useMemo(() => calculateBalance(transactions), [transactions]);
+  const fortune = useMemo(() => calculateFortune(transactions, collections.savings_goal), [transactions, collections.savings_goal]);
+  const hasBusiness = useMemo(
+    () => transactions.some((t) => Boolean(Number(t.isBusiness))),
+    [transactions],
+  );
   const income = monthTx.filter((t) => t.type === 'revenu').reduce((s, t) => s + t.amount, 0);
   const spent = monthTx.filter((t) => t.type === 'depense' && t.category !== 'Épargne').reduce((s, t) => s + t.amount, 0);
   const saved = monthTx
@@ -179,9 +183,29 @@ export default function DashboardPage() {
         <div className="dash-hero-glow" aria-hidden="true" />
         <div className="dash-hero-main">
           <div className="dash-hero-label">
-            <Wallet size={15} /> Solde disponible
+            <Wallet size={15} /> Fortune totale
           </div>
-          <div className="dash-hero-amount">{formatAmount(totalBalance, false)}</div>
+          <div className="dash-hero-amount">{formatAmount(fortune.total, false)}</div>
+          <div className="dash-hero-breakdown">
+            <span className="dash-hero-chip">
+              <PiggyBank size={13} /> Épargne <strong>{formatAmount(fortune.savings, false)}</strong>
+            </span>
+            <span className="dash-hero-chip">
+              <Wallet size={13} /> Disponible <strong>{formatAmount(fortune.available, false)}</strong>
+            </span>
+          </div>
+          {hasBusiness && (
+            <div className="dash-hero-split">
+              <span>
+                Personnel <strong>{formatAmount(fortune.personalTotal, false)}</strong> · disponible{' '}
+                {formatAmount(fortune.personalAvailable, false)}
+              </span>
+              <span>
+                Business <strong>{formatAmount(fortune.businessTotal, false)}</strong> · disponible{' '}
+                {formatAmount(fortune.businessAvailable, false)}
+              </span>
+            </div>
+          )}
           <div className="dash-hero-meta">
             <span className={`dash-hero-trend ${net >= 0 ? 'is-up' : 'is-down'}`}>
               {net >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}

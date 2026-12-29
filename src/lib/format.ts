@@ -1,6 +1,6 @@
 import { CURRENCY, TRANSACTION_TYPES } from './constants';
 import { storage } from './storage';
-import type { Transaction } from './types';
+import type { SavingsGoal, Transaction } from './types';
 
 /** Symbole de la devise choisie dans le profil (XAF par défaut, comme le mobile). */
 export const getCurrencySymbol = () => {
@@ -48,22 +48,95 @@ export const fromDateInput = (value: string) => {
   return new Date(y, m - 1, d, 12, 0, 0).getTime();
 };
 
-export const calculateBalance = (transactions: Transaction[]) =>
-  transactions.reduce((balance, t) => {
+export interface FortuneBreakdown {
+  /** Fortune totale = revenus + emprunts/remboursements reçus − dépenses hors Épargne − prêts/remboursements versés (Business inclus). */
+  total: number;
+  /** Épargne nette = dépôts catégorie Épargne (montants > 0) − retraits `retrait_epargne`. */
+  savings: number;
+  /** Disponible = fortune totale − épargne (peut être négatif si endettement). */
+  available: number;
+  personalTotal: number;
+  businessTotal: number;
+  personalSavings: number;
+  businessSavings: number;
+  personalAvailable: number;
+  businessAvailable: number;
+}
+
+interface FortuneAccumulator {
+  in: number;
+  out: number;
+  savingsDeposits: number;
+  savingsWithdrawals: number;
+}
+
+/**
+ * Calcul canonique de la fortune, partagé avec le mobile (useTransactions.calculateCurrentBalance).
+ * L'épargne n'est pas une dépense : elle reste dans la fortune totale mais est retirée du disponible.
+ * L'épargne vaut au moins la somme des objectifs actifs (même règle que le mobile).
+ */
+export const calculateFortune = (transactions: Transaction[], goals: SavingsGoal[] = []): FortuneBreakdown => {
+  const personal: FortuneAccumulator = { in: 0, out: 0, savingsDeposits: 0, savingsWithdrawals: 0 };
+  const business: FortuneAccumulator = { in: 0, out: 0, savingsDeposits: 0, savingsWithdrawals: 0 };
+
+  for (const t of transactions) {
+    const rawAmount = Number(t.amount) || 0;
+    const amount = Math.abs(rawAmount);
+    const bucket = Number(t.isBusiness) ? business : personal;
     switch (t.type) {
       case TRANSACTION_TYPES.REVENUE:
       case TRANSACTION_TYPES.LOAN_IN:
       case TRANSACTION_TYPES.LOAN_REPAYMENT_RECEIVED:
-        return balance + t.amount;
+        bucket.in += amount;
+        break;
       case TRANSACTION_TYPES.EXPENSE:
+        if (t.category === 'Épargne') {
+          // Les anciennes lignes Épargne à montant négatif (bug historique) sont ignorées.
+          if (rawAmount > 0) bucket.savingsDeposits += rawAmount;
+        } else {
+          bucket.out += amount;
+        }
+        break;
       case TRANSACTION_TYPES.LOAN_OUT:
       case TRANSACTION_TYPES.LOAN_REPAYMENT_SENT:
+        bucket.out += amount;
+        break;
       case TRANSACTION_TYPES.SAVINGS_WITHDRAWAL:
-        return balance - t.amount;
+        bucket.savingsWithdrawals += amount;
+        break;
       default:
-        return balance;
+        break;
     }
-  }, 0);
+  }
+
+  const personalTotal = personal.in - personal.out;
+  const businessTotal = business.in - business.out;
+  const rawPersonalSavings = personal.savingsDeposits - personal.savingsWithdrawals;
+  const businessSavings = business.savingsDeposits - business.savingsWithdrawals;
+  // Épargne = max(flux net d'épargne, somme des objectifs actifs) : un ancien
+  // retrait hors objectif ne doit pas masquer l'argent rangé dans les objectifs.
+  const goalsTotal = (goals || [])
+    .filter((g) => g && g.status !== 'archived')
+    .reduce((s, g) => s + Math.max(0, Number(g.currentAmount) || 0), 0);
+  const personalSavings =
+    rawPersonalSavings + Math.max(0, goalsTotal - (rawPersonalSavings + businessSavings));
+  const personalAvailable = personalTotal - personalSavings;
+  const businessAvailable = businessTotal - businessSavings;
+  const total = personalTotal + businessTotal;
+  const savings = personalSavings + businessSavings;
+
+  return {
+    total,
+    savings,
+    available: total - savings,
+    personalTotal,
+    businessTotal,
+    personalSavings,
+    businessSavings,
+    personalAvailable,
+    businessAvailable,
+  };
+};
 
 export const getMonthDateRange = (monthOffset = 0) => {
   const now = new Date();

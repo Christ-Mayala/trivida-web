@@ -241,12 +241,41 @@ export const syncApi = {
       method: 'POST',
       body: JSON.stringify({ operations }),
     }),
-  pull: (since?: number | null, cursor?: number | null) =>
-    authenticatedJson<{
-      changes: { entity: string; operation: 'INSERT' | 'UPDATE' | 'DELETE'; data: Record<string, unknown>; cursor?: number }[];
-      meta?: { entities?: Record<string, { total?: number; returned?: number; skipped?: string }> };
-    }>(cursor ? `/sync/pull?cursor=${cursor}` : since ? `/sync/pull?since=${since}` : '/sync/pull'),
+  pull: (options: SyncPullOptions = {}) => {
+    const params: string[] = [];
+    if (options.cursor) params.push(`cursor=${encodeURIComponent(options.cursor)}`);
+    else if (options.since) params.push(`since=${encodeURIComponent(String(options.since))}`);
+    if (options.limit) params.push(`limit=${encodeURIComponent(String(options.limit))}`);
+    return authenticatedJson<SyncPullResult>(params.length ? `/sync/pull?${params.join('&')}` : '/sync/pull');
+  },
 };
+
+export interface SyncPullOptions {
+  since?: number | null;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export interface SyncPullChange {
+  entity: string;
+  operation: 'INSERT' | 'UPDATE' | 'DELETE';
+  data: Record<string, unknown>;
+  cursor?: number;
+  timestamp?: string;
+}
+
+export interface SyncPullMeta {
+  total?: number;
+  entities?: Record<string, { total?: number; returned?: number; skipped?: string; hasMore?: boolean }>;
+  hasMore?: boolean;
+  nextCursor?: string | null;
+  errors?: string[];
+}
+
+export interface SyncPullResult {
+  changes: SyncPullChange[];
+  meta?: SyncPullMeta;
+}
 
 const SENEPAY_BASE_URL = API_BASE_URL.replace(/\/api\/v1\/trivida$/, '/api/v1/senepay');
 

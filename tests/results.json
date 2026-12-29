@@ -1,17 +1,17 @@
 {
-  "email": "web.e2e.1798397770199@example.com",
+  "email": "web.e2e.1798461679627@example.com",
   "passed": 37,
   "failed": 0,
   "results": [
     {
       "name": "Inscription compte via UI",
       "ok": true,
-      "detail": "email=web.e2e.1798397770199@example.com"
+      "detail": "email=web.e2e.1798461679627@example.com"
     },
     {
       "name": "Jeton stocké et profil API valide",
       "ok": true,
-      "detail": "user=web.e2e.1798397770199@example.com"
+      "detail": "user=web.e2e.1798461679627@example.com"
     },
     {
       "name": "Créer transaction (dépense 15 000 XAF)",
@@ -76,7 +76,7 @@
     {
       "name": "Exports PDF, Excel et CSV depuis Transactions",
       "ok": true,
-      "detail": "trivida-transactions-30_derniers_jours_28_nov_27_d_c_.pdf (14849 o), trivida-transactions-30_derniers_jours_28_nov_27_d_c_.xlsx (19456 o), trivida-transactions-30_derniers_jours_28_nov_27_d_c_.csv (635 o)"
+      "detail": "trivida-transactions-30_derniers_jours_29_nov_28_d_c_.pdf (14849 o), trivida-transactions-30_derniers_jours_29_nov_28_d_c_.xlsx (19456 o), trivida-transactions-30_derniers_jours_29_nov_28_d_c_.csv (635 o)"
     },
     {
       "name": "Modifier un client et supprimer une transaction",
@@ -111,12 +111,12 @@
     {
       "name": "Assistant : envoi d’un message → réponse affichée ou message d’erreur clair",
       "ok": true,
-      "detail": "réponse affichée (« Je n’ai pas accès à tes transactions ni à un historique de dépenses, donc je ne peux pas te dire combien tu as »), historique local 2 messages, 1 conversation(s) côté compte"
+      "detail": "réponse affichée (« Je n'ai pas accès à vos transactions ni à votre historique de dépenses. Pour connaître le montant exact dépens »), historique local 2 messages, 1 conversation(s) côté compte"
     },
     {
       "name": "Assistant : serveur injoignable → message clair, aucune réponse inventée",
       "ok": true,
-      "detail": "message affiché : « Impossible de joindre le serveur. Vérifiez votre connexion internet, puis réessayez. 19:57 »"
+      "detail": "message affiché : « Impossible de joindre le serveur. Vérifiez votre connexion internet, puis réessayez. 13:42 »"
     },
     {
       "name": "Navigation : assistant dans la barre latérale et la barre mobile, barre dépliable, logos Trivida",
@@ -166,7 +166,7 @@
     {
       "name": "PWA : service worker actif, rechargement complet hors ligne, appli affichée",
       "ok": true,
-      "detail": "SW contrôle la page, 540 entrées en cache (trivida-v10-shell), rechargement hors ligne de /dashboard (« Trivida — Gestion financière »), /budget et /ai réussis sans page d’erreur"
+      "detail": "SW contrôle la page, 541 entrées en cache (trivida-v10-shell), rechargement hors ligne de /dashboard (« Trivida — Gestion financière »), /budget et /ai réussis sans page d’erreur"
     },
     {
       "name": "Déconnexion puis reconnexion : données restaurées depuis le serveur",
@@ -176,7 +176,7 @@
     {
       "name": "Activer PIN, verrouillage au rechargement, mauvais code, bon code, récupération",
       "ok": true,
-      "detail": "PIN activé, verrouillage au rechargement, code 0000 refusé, code 1234 accepté, récupération TRV-BZ4TDKKU utilisée et PIN désactivé"
+      "detail": "PIN activé, verrouillage au rechargement, code 0000 refusé, code 1234 accepté, récupération TRV-MT23TY63 utilisée et PIN désactivé"
     },
     {
       "name": "Écran Équipe Business (GET /workspace/me + création)",
@@ -186,7 +186,7 @@
     {
       "name": "Nettoyage : suppression du compte de test et de ses données en fin de run",
       "ok": true,
-      "detail": "compte web.e2e.1798397770199@example.com supprimé via DELETE /auth/account, données locales vidées, /auth/profile HTTP 401, reconnexion refusée (HTTP 401)"
+      "detail": "compte web.e2e.1798461679627@example.com supprimé via DELETE /auth/account, données locales vidées, /auth/profile HTTP 401, reconnexion refusée (HTTP 401)"
     }
   ],
   "consoleErrors": [

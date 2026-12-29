@@ -10,6 +10,7 @@
 
 import { authenticatedFetch } from './api';
 import { storage } from './storage';
+import { getStoredApiKey } from './preferences';
 import { getSettings } from './settings';
 import type { Collections } from './sync';
 import {
@@ -225,7 +226,10 @@ export function buildFinanceSummary(collections: Collections): FinanceSummary {
   const savingsWithdrawals = personal
     .filter((t) => t.type === 'retrait_epargne')
     .reduce((s, t) => s + Math.abs(t.amount || 0), 0);
-  const savings = Math.max(0, savingsDeposits - savingsWithdrawals);
+  const goalsTotal = (collections.savings_goal || [])
+    .filter((g) => g && g.status !== 'archived')
+    .reduce((s, g) => s + Math.max(0, Number(g.currentAmount) || 0), 0);
+  const savings = Math.max(0, savingsDeposits - savingsWithdrawals, goalsTotal);
   const business = transactions.filter((t) => t.isBusiness);
   const businessIn = business
     .filter((t) => ['revenu', 'loan_in', 'loan_repayment_received'].includes(t.type))
@@ -516,11 +520,20 @@ export async function requestChatReply(history: ChatMessage[], summary: FinanceS
   let response: Response;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
+  // Clé personnelle FreeLLM (Paramètres > IA) : le serveur l'utilise à la
+  // place de sa clé globale et ignore le quota quotidien (offre Illimité).
+  // Envoyée en complément de apiKeyEnc déjà stocké sur le compte, pour
+  // couvrir le cas où la synchronisation des préférences a échoué.
+  const personalKey = getStoredApiKey();
+  // Diagnostic : tracer si la clé personnelle est envoyée (débogage quota/clé)
+  if (typeof window !== 'undefined' && (window as any).__TRIVIDA_DEBUG_AI__) {
+    console.log('[AI] personalKey present:', Boolean(personalKey), 'length:', personalKey?.length || 0);
+  }
   try {
     response = await authenticatedFetch('/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify(personalKey ? { messages, apiKey: personalKey } : { messages }),
       signal: controller.signal,
     });
   } catch (error) {

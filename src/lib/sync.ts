@@ -1,6 +1,6 @@
 'use client';
 
-import { API_BASE_URL, TOKEN_KEYS, syncApi } from './api';
+import { API_BASE_URL, TOKEN_KEYS, syncApi, type SyncPullChange } from './api';
 import { storage } from './storage';
 import type { EntityName, EntityMap } from './types';
 
@@ -23,7 +23,11 @@ export interface QueuedOp {
 const COLLECTIONS_KEY = 'web_collections_v1';
 const QUEUE_KEY = 'web_sync_queue';
 const LAST_SYNC_KEY = 'last_sync_at';
+/** Curseur opaque du serveur (`meta.nextCursor`) : position exacte du dernier pull complet. */
+const SYNC_CURSOR_KEY = 'sync_cursor';
 const MAX_RETRIES = 3;
+const PULL_PAGE_LIMIT = 200;
+const MAX_PULL_PAGES = 1000;
 
 /** Mapping des entités, repris de src/utils/SyncService.js du mobile. */
 export const FIELD_MAPPING: Record<EntityName, { fields: string[]; excludeFields: string[]; pkField?: string }> = {
@@ -118,6 +122,7 @@ export const clearCollections = () => {
   storage.remove(COLLECTIONS_KEY);
   storage.remove(QUEUE_KEY);
   storage.remove(LAST_SYNC_KEY);
+  storage.remove(SYNC_CURSOR_KEY);
 };
 
 export const loadQueue = (): QueuedOp[] => storage.getJSON<QueuedOp[]>(QUEUE_KEY, []);
@@ -315,17 +320,45 @@ export class SyncService {
         saveQueue(updated);
       }
 
-      const since = force ? null : getLastSyncAt();
-      const pull = await syncApi.pull(since);
-      if (epoch !== sessionEpoch) return false;
-      const changes = pull?.changes || [];
+      // Pull paginé par curseur serveur. Sans curseur stocké (première sync ou
+      // migration depuis l'ancien last_sync_at local) : pull complet paginé,
+      // pour rattraper les documents que l'ancien plafond de 200 masquait.
+      const storedCursor = force ? null : storage.get(SYNC_CURSOR_KEY);
+      const changes: SyncPullChange[] = [];
       const metaCounts: Record<string, number> = {};
-      const meta = (pull?.meta || {}) as { entities?: Record<string, { returned?: number; total?: number }> };
-      if (meta.entities) {
-        for (const [entity, info] of Object.entries(meta.entities)) {
-          metaCounts[entity] = Number(info?.returned || 0);
+      const seenCursors = new Set<string>();
+      let pageCursor: string | null = storedCursor && storedCursor.trim() ? storedCursor : null;
+      let finalCursor: string | null = pageCursor;
+      let pagesCompleted = false;
+
+      for (let page = 0; page < MAX_PULL_PAGES; page++) {
+        const pull = await syncApi.pull({ cursor: pageCursor, limit: PULL_PAGE_LIMIT });
+        if (epoch !== sessionEpoch) return false;
+        const meta = pull?.meta;
+        if (Array.isArray(meta?.errors) && meta.errors.length > 0) {
+          throw new Error(`Synchronisation incomplète (${meta.errors.join(', ')})`);
         }
+        for (const change of pull?.changes || []) changes.push(change);
+        if (meta?.entities) {
+          for (const [entity, info] of Object.entries(meta.entities)) {
+            metaCounts[entity] = (metaCounts[entity] || 0) + Number(info?.returned || 0);
+          }
+        }
+        const nextCursor = meta?.nextCursor || null;
+        if (meta?.hasMore) {
+          if (!nextCursor) throw new Error('Pagination de synchronisation incomplète');
+          if (seenCursors.has(nextCursor)) throw new Error('Curseur de synchronisation en boucle');
+          seenCursors.add(nextCursor);
+          pageCursor = nextCursor;
+          finalCursor = nextCursor;
+          continue;
+        }
+        finalCursor = nextCursor ?? pageCursor;
+        pagesCompleted = true;
+        break;
       }
+      if (!pagesCompleted) throw new Error('Synchronisation incomplète : trop de pages');
+
       if (changes.length > 0) {
         // Les opérations encore en file (ou envoyées pendant ce pull) sont plus
         // récentes que le serveur : un vieux pull ne doit pas réécrire/ressusciter
@@ -366,6 +399,7 @@ export class SyncService {
       }
 
       if (epoch !== sessionEpoch) return false;
+      if (finalCursor) storage.set(SYNC_CURSOR_KEY, finalCursor);
       const now = Date.now();
       storage.set(LAST_SYNC_KEY, String(now));
       this.emit({ lastSyncAt: now, error: null, lastPullCounts: metaCounts });
