@@ -1,0 +1,286 @@
+.page {
+  background: linear-gradient(white, #eefbf5);
+  padding: clamp(60px, 8vw, 138px) 5%;
+}
+.page section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 8%;
+  max-width: 1140px;
+  margin: auto;
+}
+.page h1 {
+  font-size: clamp(65px, 7.6vw, 105px);
+  margin: 24px 0;
+}
+.page h1 em {
+  display: block;
+}
+.page a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+  color: var(--green);
+  min-height: 44px;
+}
+.panel {
+  background: radial-gradient(ellipse at 100% 0, #008361, transparent 70%),
+    #04382e;
+  color: white;
+  border-radius: 30px;
+  padding: clamp(24px, 3.6vw, 50px);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.panel h2 {
+  font-size: clamp(27px, 3vw, 40px);
+  margin: 0 0 26px;
+}
+.page .panel a {
+  color: white;
+  border-top: 1px solid #ffffff38;
+  padding: 22px 0;
+  font-size: clamp(16px, 1.45vw, 21px);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.panel a > svg:first-child {
+  width: 48px;
+  height: 48px;
+  background: #ffffff15;
+  border-radius: 16px;
+  padding: 12px;
+  color: #adffda;
+}
+.panel svg {
+  flex: none;
+}
+.panel a > svg:last-child {
+  margin-left: auto;
+  transition: transform 0.2s;
+}
+.panel a:hover > svg:last-child {
+  transform: translate(3px, -3px);
+}
+.panel a small {
+  display: block;
+  color: #c8eedd;
+}
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: #d8f6e8;
+  margin-top: 20px;
+}
+@media (max-width: 880px) {
+  .page section {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    max-width: 560px;
+  }
+  .page h1 {
+    font-size: clamp(49px, 12vw, 72px);
+  }
+}
+@media (max-width: 460px) {
+  .page .panel a {
+    gap: 10px;
+    font-size: 15px;
+  }
+  .panel {
+    padding: 22px 16px;
+  }
+  .panel a > svg:first-child {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+    border-radius: 10px;
+  }
+  .panel a > svg:last-child {
+    display: none;
+  }
+  .page p {
+    font-size: 16px;
+  }
+}
+
+.page,
+.panel {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.page {
+  background: linear-gradient(145deg, #fff 16%, #edfff7 62%, #cbf6e6);
+}
+.page::before,
+.panel::before,
+.waves,
+.signal {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.page::before,
+.panel::before {
+  content: '';
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #48ecad50, transparent);
+}
+.page::before {
+  width: 85%;
+  height: 110%;
+  top: -35%;
+  right: -16%;
+}
+.waves {
+  width: 128%;
+  height: 100%;
+  top: 0;
+  left: -14%;
+  fill: none;
+  stroke: #009365;
+  stroke-width: 0.95;
+  opacity: 0.38;
+  mask-image: linear-gradient(110deg, #000 6%, #0002 24%, #0003 37%, #000 57%);
+}
+.waves g {
+  transform-origin: center;
+}
+.waves g + g {
+  opacity: 0.6;
+  stroke: #00b597;
+}
+.panel::before {
+  width: 100%;
+  height: 95%;
+  right: -40%;
+  top: -32%;
+  background: radial-gradient(closest-side, #51ffc04a, transparent);
+}
+.signal {
+  width: 340px;
+  aspect-ratio: 1;
+  top: -130px;
+  right: -130px;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 13px,
+    #bcffdf38 14px,
+    transparent 15px
+  );
+  mask-image: radial-gradient(closest-side, black 12%, transparent);
+}
+.signal i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #a5ffd8;
+  opacity: 0;
+}
+.panel a > svg:first-child {
+  transition: transform 0.3s, background-color 0.3s, color 0.3s;
+}
+.panel a:is(:hover, :focus-visible, :active) > svg:first-child {
+  background: #b7ffdc;
+  color: #005039;
+  transform: scale(1.08) rotate(-6deg);
+}
+@keyframes stream {
+  from {
+    transform: translate(-7%, 4%) rotate(4deg);
+  }
+  to {
+    transform: translate(7%, -5%) rotate(-5deg);
+  }
+}
+@keyframes glow {
+  from {
+    transform: translate(12%, -4%);
+  }
+  to {
+    transform: translate(-36%, 26%);
+  }
+}
+@keyframes ripple {
+  0% {
+    transform: scale(0.04);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .waves g {
+    animation: stream 6s ease-in-out infinite alternate;
+  }
+  .waves g + g {
+    animation-duration: 8s;
+    animation-delay: -7s;
+  }
+  .page::before,
+  .panel::before {
+    animation: glow 7s ease-in-out infinite alternate;
+  }
+  .panel::before {
+    animation-duration: 5s;
+  }
+  .signal i {
+    animation: ripple 5s linear infinite;
+  }
+  .signal i:nth-child(2) {
+    animation-delay: -1.25s;
+  }
+  .signal i:nth-child(3) {
+    animation-delay: -2.5s;
+  }
+  .signal i:nth-child(4) {
+    animation-delay: -3.75s;
+  }
+  .panel a {
+    animation: appear 0.55s ease-out backwards;
+  }
+  .panel a:nth-of-type(2) {
+    animation-delay: 0.1s;
+  }
+  .panel a:nth-of-type(3) {
+    animation-delay: 0.2s;
+  }
+  .page[data-away]::before,
+  .page[data-away] .panel::before,
+  .page[data-away] :is(.waves g, .signal i) {
+    animation-play-state: paused;
+  }
+}
+@media (max-width: 880px) {
+  .waves {
+    width: 170%;
+    left: -35%;
+    height: 70%;
+    top: 10%;
+    mask-image: linear-gradient(transparent 5%, #0003 34%, black 56%);
+  }
+  .signal {
+    width: 250px;
+    top: -100px;
+    right: -100px;
+  }
+  .page {
+    padding-bottom: 78px;
+  }
+}

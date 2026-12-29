@@ -2394,8 +2394,8 @@ textarea {
 }
 
 .ai-footnote a {
-  color: inherit;
-  text-decoration: underline;
+  color: var(--primary);
+  text-decoration: none;
   text-underline-offset: 2px;
 }
 
@@ -3052,7 +3052,7 @@ textarea {
 }
 
 .dash-link:hover {
-  text-decoration: underline;
+  opacity: 0.85;
 }
 
 .dash-link.is-inline {
@@ -4505,7 +4505,7 @@ div.settings-row { cursor: default; }
 }
 
 .sv-hero-stats {
-  flex: 1 1 340px;
+  flex: 1 1 440px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
@@ -11105,7 +11105,7 @@ div.settings-row { cursor: default; }
 .pv-section a {
   color: #0A7252;
   font-weight: 700;
-  text-decoration: underline;
+  text-decoration: none;
   text-decoration-color: rgba(10, 114, 82, 0.35);
   text-underline-offset: 2px;
 }
@@ -12439,7 +12439,7 @@ img {
 }
 
 .auth-form-footer .link:hover {
-  text-decoration: underline;
+  opacity: 0.85;
   text-underline-offset: 3px;
 }
 
@@ -14051,4 +14051,33 @@ html {
   .app-skeleton {
     animation: none;
   }
+}
+
+/* Navigation de l’espace connecté et indicateurs d’épargne sur écran étroit. */
+@media (min-width: 901px) {
+  .topbar .mobile-menu-btn { display: none; }
+}
+@media (max-width: 600px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .topbar .mobile-brand { padding-inline: 2px; gap: 5px; }
+  .topbar .topbar-actions { gap: 2px; padding: 2px; }
+  .topbar .topbar-actions:has(.badge-warning) .badge-warning {
+    position: absolute;
+    top: calc(100% + 3px);
+    right: 0;
+    background: var(--surface);
+    color: var(--on-surface);
+  }
+  .topbar:has(.badge-warning) { margin-bottom: 34px; }
+  .sv-hero-stat {
+    flex-direction: column;
+    text-align: center;
+    padding: 10px 2px;
+  }
+  .sv-hero-stat-body { gap: 4px; }
+  .sv-hero-stat-label { overflow-wrap: anywhere; }
 }
