@@ -296,6 +296,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onCancel={() => setMobileMenuOpen(false)}
         onClick={e => { if (e.target === menu.current) setMobileMenuOpen(false); }}>
           <nav className="studio-list" aria-label="Pages" onClick={(e) => e.stopPropagation()}>
+            <div className="studio-menu-tools">
             <div className="mobile-menu-head">
               <Link href="/dashboard" className="brand" onClick={() => setMobileMenuOpen(false)}>
                 <img src="/trivida-logo.png" alt="Logo Trivida" className="brand-logo" />
@@ -314,6 +315,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }
               }} />
             {!matches.length && <p role="status">Aucune page trouvée.</p>}
+            </div>
             {matches.map((section) => (
               <React.Fragment key={section.title}>
                 <div className="nav-section">{section.title}</div>

@@ -9,7 +9,7 @@ import type { SavingsGoal } from '@/lib/types';
 
 export default function SavingsPage() {
   const { collections, add, update, remove } = useData();
-  const goals = collections.savings_goal;
+  const goals = useMemo(() => collections.savings_goal.filter(g => g.status !== 'archived'), [collections.savings_goal]);
   const savingsBreakdown = useMemo(
     () => calculateSavingsBreakdown(collections.transaction, goals),
     [collections.transaction, goals],
@@ -57,6 +57,7 @@ export default function SavingsPage() {
     const target = parseFloat(targetAmount.replace(',', '.'));
     if (!name.trim() || !target || target <= 0) return setError('Nom et montant cible obligatoires');
     const current = parseFloat(currentAmount.replace(',', '.') || '0') || 0;
+    if (current < 0) return setError('Le montant épargné doit être positif ou nul.');
     if (editingGoal) {
       const oldAmount = Number(editingGoal.currentAmount || 0);
       update('savings_goal', editingGoal.id, {
@@ -80,13 +81,19 @@ export default function SavingsPage() {
         });
       }
     } else {
-      add('savings_goal', {
+      const goal = add('savings_goal', {
         name: name.trim(),
         targetAmount: target,
         currentAmount: current,
         targetDate: fromDateInput(targetDate),
         status: 'active',
       });
+      if (current > 0) {
+        add('transaction', {
+          type: 'depense', category: 'Épargne', amount: current, date: Date.now(),
+          description: `Initialisation Épargne: ${goal.name}`, moduleType: 'savings', linkedId: goal.id,
+        });
+      }
     }
     setName('');
     setTargetAmount('');
@@ -101,6 +108,7 @@ export default function SavingsPage() {
     if (!depositGoal) return;
     const value = parseFloat(depositAmount.replace(',', '.'));
     if (!value) return;
+    if (value < -Number(depositGoal.currentAmount || 0)) return setError('Retrait supérieur au solde de cet objectif.');
     update('savings_goal', depositGoal.id, {
       currentAmount: Math.max(0, (depositGoal.currentAmount || 0) + value),
     });
@@ -248,7 +256,7 @@ export default function SavingsPage() {
                     {done ? 'Objectif atteint' : `Il reste ${formatAmount(remaining, false)}`}
                   </span>
                   <div className="sv-goal-actions">
-                    <button className="btn btn-sm" onClick={() => { setDepositGoal(g); setDepositAmount(''); }}>
+                    <button className="btn btn-sm" onClick={() => { setDepositGoal(g); setDepositAmount(''); setError(''); }}>
                       <Wallet size={14} /> Épargner
                     </button>
                     <button
@@ -297,6 +305,7 @@ export default function SavingsPage() {
       <Modal open={Boolean(depositGoal)} onClose={() => setDepositGoal(null)} title={`Épargner · ${depositGoal?.name || ''}`}>
         <form onSubmit={handleDeposit}>
           <Field label="Montant (négatif pour un retrait)">
+            <ErrorBox message={error} />
             <input className="input sv-deposit-input" inputMode="decimal" placeholder="0" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} autoFocus />
           </Field>
           <button type="submit" className="btn btn-block sv-submit">Valider</button>

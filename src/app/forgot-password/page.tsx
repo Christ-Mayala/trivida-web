@@ -93,7 +93,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      tagline="Le compagnon intelligent qui vous aide à mieux gérer votre argent et à construire votre avenir."
+      tagline="Retrouvez votre accès en trois étapes, depuis votre boîte mail."
       features={FEATURES}
       title="Mot de passe oublié"
       subtitle="Réinitialisez votre mot de passe en trois étapes simples"
@@ -121,7 +121,7 @@ export default function ForgotPasswordPage() {
               <input className="input input-with-icon" type="email" autoComplete="email" placeholder="vous@exemple.com" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
           </Field>
-          <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
+          <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
             {loading ? 'Envoi…' : 'Envoyer le code'} <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
@@ -135,7 +135,7 @@ export default function ForgotPasswordPage() {
               <input className="input input-with-icon" autoComplete="one-time-code" maxLength={8} placeholder="Code à 8 caractères" value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
           </Field>
-          <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
+          <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
             {loading ? 'Vérification…' : 'Vérifier le code'} <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
@@ -165,7 +165,7 @@ export default function ForgotPasswordPage() {
               </button>
             </div>
           </Field>
-          <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
+          <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
             {loading ? 'Réinitialisation…' : 'Réinitialiser le mot de passe'} <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>

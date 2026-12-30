@@ -1,5 +1,6 @@
 'use client';
 
+import { calculateSavingsBreakdown } from '@/lib/format';
 import { useCallback } from 'react';
 import { useData } from '@/context/DataProvider';
 import { syncPrivacy } from '@/lib/webPrivacy';
@@ -20,7 +21,7 @@ type UndoPlan =
   | { action: 'delete_savings_goal'; goalId: string }
   | { action: 'restore_goal'; goalId: string; previous: Partial<SavingsGoal> }
   | { action: 'restore_goal_status'; goalId: string; previous: string | undefined }
-  | { action: 'reverse_savings_contribution'; goalId: string; transactionId: string; previousAmount: number }
+  | { action: 'reverse_savings_contribution'; freeWithdrawalId?: string; goalId: string; transactionId: string; previousAmount: number }
   | { action: 'reverse_savings_withdrawal'; goalId: string; transactionId: string; amount: number; previousAmount: number }
   | { action: 'restore_category_budget'; category: string | null; previousAmount: number }
   | { action: 'restore_monthly_budget'; previous: number }
@@ -47,6 +48,7 @@ interface ExecuteOptions {
   action: IntelAction;
   payload: Record<string, unknown>;
   confirmed: boolean;
+  authorizedOnceFor?: string;
   allowDirectSimpleAction: boolean;
   idempotencyKey: string;
 }
@@ -93,6 +95,7 @@ export function useIntelActions() {
           update('savings_goal', undo.goalId, { status: undo.previous });
           break;
         case 'reverse_savings_contribution':
+          if (undo.freeWithdrawalId) remove('transaction', undo.freeWithdrawalId);
           remove('transaction', undo.transactionId);
           update('savings_goal', undo.goalId, { currentAmount: undo.previousAmount });
           break;
@@ -145,12 +148,15 @@ export function useIntelActions() {
   }, [add, remove, update, collections]);
 
   const execute = useCallback(
-    async ({ action, payload, confirmed, allowDirectSimpleAction, idempotencyKey }: ExecuteOptions): Promise<ExecuteResult> => {
+    async ({ action, payload, confirmed, allowDirectSimpleAction, idempotencyKey, authorizedOnceFor }: ExecuteOptions): Promise<ExecuteResult> => {
       if (!(await syncPrivacy())) return { status: 'error', message: 'Impossible de vérifier les autorisations.' };
       const settings = getSettings();
+      // La fenêtre ne donne son accord que pour la demande affichée, sans écrire dans les préférences.
+      const authorizedOnce = confirmed === true && typeof authorizedOnceFor === 'string'
+        && authorizedOnceFor === idempotencyKey;
       const permissions = {
         simple: settings.intelSimpleActionsEnabled === true,
-        sensitive: settings.intelSensitiveActionsEnabled === true,
+        sensitive: settings.intelSensitiveActionsEnabled === true || authorizedOnce,
       };
       const definition = INTEL_ACTIONS[action];
       if (!definition) return { status: 'error', message: 'Action inconnue.' };
@@ -223,6 +229,7 @@ export function useIntelActions() {
             const goalId = stringOr(payload.goalId);
             const goal = collections.savings_goal.find((item) => String(item.id) === goalId);
             if (!goal) return { status: 'error', message: 'Objectif introuvable.' };
+            const previousAmount = numberOr(goal.currentAmount);
             const amount = numberOr(payload.amount);
             if (amount <= 0) return { status: 'error', message: 'Montant invalide.' };
             const tx = add('transaction', {
@@ -234,9 +241,9 @@ export function useIntelActions() {
               moduleType: 'savings',
               linkedId: goalId,
             });
-            update('savings_goal', goalId, { currentAmount: numberOr(goal.currentAmount) + amount });
+            update('savings_goal', goalId, { currentAmount: previousAmount + amount });
             summary = `Contribution de ${amount.toLocaleString('fr-FR')} XAF ajoutée à « ${goal.name} ».`;
-            undo = { action: 'reverse_savings_contribution', goalId, transactionId: tx.id, previousAmount: numberOr(goal.currentAmount) };
+            undo = { action: 'reverse_savings_contribution', goalId, transactionId: tx.id, previousAmount };
             entityId = goalId;
             break;
           }
@@ -266,20 +273,29 @@ export function useIntelActions() {
             const goalId = stringOr(payload.goalId);
             const goal = collections.savings_goal.find((item) => String(item.id) === goalId);
             if (!goal) return { status: 'error', message: 'Objectif introuvable.' };
+            const previousAmount = numberOr(goal.currentAmount);
             const amount = numberOr(payload.amount);
             if (amount <= 0) return { status: 'error', message: 'Montant invalide.' };
+            const { free } = calculateSavingsBreakdown(collections.transaction, collections.savings_goal);
+            if (amount > free) return { status: 'error', message: 'Épargne libre insuffisante.' };
+            // Le transfert diminue la réserve libre du même montant que le versement au projet.
+            const date = Date.now();
+            const withdrawal = add('transaction', {
+              type: 'retrait_epargne', category: 'Retrait Épargne', amount, date,
+              description: 'Affectation vers ' + goal.name, moduleType: 'savings',
+            });
             const tx = add('transaction', {
               type: 'depense',
               category: 'Épargne',
               amount,
-              date: Date.now(),
+              date,
               description: `Affectation épargne libre · ${goal.name}`,
               moduleType: 'savings',
               linkedId: goalId,
             });
-            update('savings_goal', goalId, { currentAmount: numberOr(goal.currentAmount) + amount });
+            update('savings_goal', goalId, { currentAmount: previousAmount + amount });
             summary = `Affectation de ${amount.toLocaleString('fr-FR')} XAF à « ${goal.name} ».`;
-            undo = { action: 'reverse_savings_contribution', goalId, transactionId: tx.id, previousAmount: numberOr(goal.currentAmount) };
+            undo = { action: 'reverse_savings_contribution', goalId, transactionId: tx.id, freeWithdrawalId: withdrawal.id, previousAmount };
             entityId = goalId;
             break;
           }

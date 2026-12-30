@@ -164,3 +164,52 @@ dialog.modal-overlay:not([open]) { display: none }
 }
 .app-shell .ai-input::placeholder { opacity: 1 }
 .app-shell .ai-input-row .ai-send { width: 44px; height: 44px; border-radius: 16px }
+
+/* Barre flottante et navigation rapide */
+.app-shell .topbar {
+  --bar-gap: max(16px, env(safe-area-inset-top));
+  top:var(--bar-gap); margin-top:var(--bar-gap);
+  padding:10px 14px; border-radius:22px; border:1px solid var(--line);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--primary) 10%,var(--surface)),color-mix(in srgb,var(--surface) 95%,transparent));
+  box-shadow:0 8px 28px -12px #002c2538, inset 0 1px #ffffff0a;
+}
+.app-shell .studio-find { min-height:44px; background:var(--surface); border-radius:14px; }
+.app-shell .topbar-actions { background:none; border:none; padding:0; gap:6px; }
+.topbar .sync-badge { background:var(--wash); color:var(--primary); padding:7px 10px; }
+.app-shell .topbar .icon-btn { background:var(--wash); border:1px solid var(--line); border-radius:14px; }
+.app-shell .topbar .mobile-menu-btn { background:var(--primary); color:var(--on-primary); }
+.app-shell .studio-menu { box-shadow:0 30px 90px #001d1859; scrollbar-width:thin; }
+.studio-menu .studio-list { padding:0 14px 18px; }
+.studio-menu-tools {
+  position:sticky; top:0; z-index:3; margin:0 -14px 10px; padding:18px;
+  background:linear-gradient(135deg,#06483d,#00745b); color:white;
+}
+.studio-menu-tools .brand,.studio-menu-tools .brand-name { color:white; }
+.studio-menu-tools .icon-btn { background:#ffffff1c; color:white; border-radius:50%; }
+.studio-menu-tools input[type=search] { position:static; color:var(--on-surface); border:none; border-radius:15px; }
+.studio-menu-tools input::placeholder { color:var(--on-surface-variant); }
+.studio-menu .nav-section { color:var(--on-surface-variant); font-size:11px; font-weight:700; letter-spacing:.09em; margin-top:14px; }
+.studio-menu .nav-item { min-height:48px; color:var(--on-surface); border-radius:14px; gap:14px; }
+.studio-menu .nav-item svg { color:var(--primary); }
+.studio-menu .nav-item.active { background:var(--primary-container); color:var(--on-primary-container); font-weight:700; }
+.studio-menu .nav-item.active::after { content:''; width:7px; height:7px; border-radius:50%; margin-left:auto; background:currentColor; }
+.studio-menu .mobile-menu-logout,.studio-menu .mobile-menu-logout svg { color:var(--error); }
+@media(max-width:900px) {
+  .app-shell .topbar { --bar-gap:max(12px,env(safe-area-inset-top)); padding:7px 8px 7px 12px; flex-wrap:nowrap; gap:6px; }
+  .app-shell .topbar .mobile-brand { margin-right:auto; }
+  .app-shell .topbar-actions { gap:4px; }
+  .app-shell .topbar-greeting { display:none; }
+  .app-shell .studio-menu { width:min(96vw,540px); margin:auto auto max(8px,env(safe-area-inset-bottom)); max-height:88dvh; border-radius:25px; padding:0; }
+  .studio-menu-tools::before { content:''; display:block; margin:-8px auto 8px; width:38px; height:4px; border-radius:4px; background:#ffffff70; }
+}
+@media(max-width:600px) {
+  .app-shell .topbar:has(.badge-warning) { margin-bottom:36px; }
+  .app-shell .topbar .sync-badge { display:none; }
+}
+@media(max-width:380px) {
+  .app-shell .topbar .topbar-actions button[aria-label="Se déconnecter"] { display:none; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .studio-menu[open] { animation:open-menu .28s var(--ease) both; }
+  @keyframes open-menu { from { opacity:0; transform:translateY(24px); } }
+}

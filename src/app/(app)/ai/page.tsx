@@ -21,6 +21,7 @@ import { useAuth } from '@/context/AuthProvider';
 import { useData } from '@/context/DataProvider';
 import { Modal, PageHeader } from '@/components/ui';
 import { getSettings } from '@/lib/settings';
+import { monthlyScenario, projectSavings } from '@/lib/intelConsultation';
 import { storage } from '@/lib/storage';
 import {
   AI_DRAFT_KEY,
@@ -149,7 +150,7 @@ function executeResultText(result: ExecuteResult): { text: string; isError: bool
     return { text: result.summary, isError: false };
   }
   if (result.status === 'permission_denied') {
-    return { text: 'Permission manquante. Rien n’a été changé. Active l’autorisation correspondante dans les réglages.', isError: true };
+    return { text: 'L’autorisation a changé. Rien n’a été enregistré. Renvoie la demande pour la confirmer.', isError: true };
   }
   if (result.status === 'confirmation_required') {
     return { text: 'Confirmation requise. Rien n’a été changé.', isError: true };
@@ -168,7 +169,7 @@ export default function AiPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [contextEnabled, setContextEnabled] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ intent: Extract<IntelIntent, { status: 'action' }>; userText: string; messageId: string } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ intent: Extract<IntelIntent, { status: 'action' }>; userText: string; messageId: string; askOnce: boolean; currency: string } | null>(null);
   const [banner, setBanner] = useState('');
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -313,13 +314,18 @@ export default function AiPage() {
       return;
     }
     const settings = getSettings();
-    if (isIntelWriteRequest(userText)) {
-      const intent = parseIntelIntent(userText, collections);
+    const currency = storage.get('currency') || 'XAF';
+    const monthly = monthlyScenario(userText, currency);
+    const intent = isIntelWriteRequest(userText) ? parseIntelIntent(userText, collections) : null;
+    if (monthly && ready) {
+      const goals = settings.aiFinancialContextEnabled === true ? collections.savings_goal : [];
+      botText = projectSavings(userText, monthly, goals, currency);
+    } else if (intent && intent.status !== 'not_action') {
       if (intent.status !== 'action') {
         botText = intent.status === 'clarification'
           ? intent.question || 'Précise ta demande pour que je puisse agir.'
           : 'Je ne peux pas traiter cette demande comme une action. Rien n’a été changé.';
-        isError = intent.status !== 'not_action';
+        isError = true;
       } else if (intent.category === 'simple' && settings.intelSimpleActionsEnabled === true) {
         const result = await execute({
           action: intent.action,
@@ -332,7 +338,10 @@ export default function AiPage() {
         botText = executed.text;
         isError = executed.isError;
       } else {
-        setPendingAction({ intent, userText, messageId: userMessage.id });
+        setPendingAction({
+          intent, userText, messageId: userMessage.id, currency,
+          askOnce: intent.category === 'sensitive' && settings.intelSensitiveActionsEnabled !== true,
+        });
         sendingRef.current = false;
         setSending(false);
         return;
@@ -360,8 +369,9 @@ export default function AiPage() {
   };
 
   const confirmPendingAction = async () => {
-    if (!pendingAction) return;
-    const { intent, userText, messageId } = pendingAction;
+    if (!pendingAction || sendingRef.current) return;
+    const { intent, userText, messageId, askOnce } = pendingAction;
+    const idempotencyKey = `ai-${currentThreadId}-${messageId}`;
     setPendingAction(null);
     sendingRef.current = true;
     setSending(true);
@@ -370,7 +380,8 @@ export default function AiPage() {
       payload: intent.payload || {},
       confirmed: true,
       allowDirectSimpleAction: false,
-      idempotencyKey: `ai-${currentThreadId}-${messageId}`,
+      idempotencyKey,
+      authorizedOnceFor: askOnce ? idempotencyKey : undefined,
     });
     const executed = executeResultText(result);
     const botMessage: StoredMessage = {
@@ -387,7 +398,7 @@ export default function AiPage() {
   };
 
   const cancelPendingAction = () => {
-    if (!pendingAction) return;
+    if (!pendingAction || sendingRef.current) return;
     const { userText } = pendingAction;
     setPendingAction(null);
     const botMessage: StoredMessage = {
@@ -642,16 +653,18 @@ export default function AiPage() {
         {pendingAction && (
           <>
             <p style={{ whiteSpace: 'pre-wrap' }}>
-              {describeIntelAction(pendingAction.intent.action, pendingAction.intent.payload || {})}
+              {describeIntelAction(pendingAction.intent.action, pendingAction.intent.payload || {}, pendingAction.currency)}
             </p>
             <p className="small muted">
-              {pendingAction.intent.category === 'sensitive'
-                ? 'Action sensible : elle modifie ou move tes finances. Confirme pour enregistrer.'
-                : 'Action simple : elle crée un objectif, une note ou un rappel. Confirme pour enregistrer.'}
+              {pendingAction.askOnce
+                ? 'Si tu confirmes, Intel effectuera uniquement cette opération. Ton réglage restera désactivé.'
+                : 'Vérifie les détails avant de confirmer.'}
             </p>
             <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-outline" onClick={cancelPendingAction}>Annuler</button>
-              <button type="button" className="btn" onClick={() => void confirmPendingAction()}>Exécuter</button>
+              <button type="button" className="btn" onClick={() => void confirmPendingAction()}>
+                {pendingAction.askOnce ? 'Autoriser une fois' : 'Confirmer'}
+              </button>
             </div>
           </>
         )}

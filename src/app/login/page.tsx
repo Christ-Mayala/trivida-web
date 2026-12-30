@@ -64,7 +64,7 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      tagline="Le compagnon intelligent qui vous aide à mieux gérer votre argent et à construire votre avenir."
+      tagline="Vos finances personnelles et votre activité, au même endroit."
       features={FEATURES}
       title="Connexion"
       subtitle="Accédez à votre espace financier"
@@ -110,13 +110,13 @@ export default function LoginPage() {
           <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />
           Rester connecté sur cet appareil
         </label>
-        <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
+        <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
           {loading ? 'Connexion…' : 'Se connecter'} <ArrowRight size={18} aria-hidden="true" />
         </button>
       </form>
 
       <div className="divider"><span>ou</span></div>
-      <button type="button" className="btn btn-outline btn-block auth-oauth-btn" onClick={handleGoogle} disabled={googleBusy || loading}>
+      <button type="button" className="btn btn-outline btn-block auth-oauth-btn" onClick={handleGoogle} aria-busy={googleBusy} disabled={googleBusy || loading}>
         <GoogleIcon /> {googleBusy ? 'Connexion…' : 'Continuer avec Google'}
       </button>
       {googleError && <div className="auth-inline-error"><ErrorBox message={googleError} /></div>}

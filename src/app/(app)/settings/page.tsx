@@ -529,7 +529,7 @@ export default function SettingsPage() {
             }, 'Exécuter directement les actions simples'))}
           <div className="divider" />
           {row(<Shield size={18} />, 'Autoriser les actions financières sensibles',
-            intelSensitive ? 'Autorisé — avec confirmation explicite obligatoire avant chaque exécution.' : 'Désactivé — contributions, retraits, budgets, transactions, dettes et remboursements bloqués.',
+            intelSensitive ? 'Autorisé — avec confirmation explicite obligatoire avant chaque exécution.' : 'Désactivé — tu peux autoriser une seule opération à la fois dans le chat.',
             switchBtn(intelSensitive, () => {
               const next = !intelSensitive;
               setIntelSensitive(next);

@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowDownRight, ArrowUpRight, Check, Landmark, PiggyBank } f
 import { useData } from '@/context/DataProvider';
 import { Card, PageHeader, Field, ErrorBox } from '@/components/ui';
 import { EXPENSE_CATEGORIES, REVENUE_CATEGORIES, TRANSACTION_TYPE_LABELS } from '@/lib/constants';
-import { formatAmount, fromDateInput, toDateInput } from '@/lib/format';
+import { calculateSavingsBreakdown, formatAmount, fromDateInput, toDateInput } from '@/lib/format';
 import { getCurrencySymbol } from '@/lib/format';
 import type { Transaction, TransactionType } from '@/lib/types';
 
@@ -89,17 +89,27 @@ export default function AddTransactionPage() {
       mode === 'pret' ? loanType : mode === 'retrait_epargne' ? 'retrait_epargne' : mode;
     const finalCategory = mode === 'pret'
       ? (loanType.includes('repayment') ? 'Remboursement' : 'Prêt')
-      : category || categories[0];
+      : mode === 'retrait_epargne' ? 'Retrait Épargne' : category || categories[0];
+    const freeSavings = !activityId && !editingTx?.linkedId &&
+      (finalType === 'retrait_epargne' || (finalType === 'depense' && finalCategory === 'Épargne'));
+    const transactionDate = editingTx && date === toDateInput(editingTx.date)
+      ? editingTx.date : date === toDateInput(Date.now()) ? Date.now() : fromDateInput(date);
+    if (freeSavings && finalType === 'retrait_epargne') {
+      const history = collections.transaction.filter(t => t.id !== editingTx?.id && t.date <= transactionDate);
+      const { free } = calculateSavingsBreakdown(history, collections.savings_goal);
+      if (value > free) return setError('Retrait supérieur à l’épargne libre disponible à cette date.');
+    }
 
     if (editingTx) {
       update('transaction', editingTx.id, {
         type: finalType,
         category: finalCategory,
         amount: value,
-        date: fromDateInput(date),
+        date: transactionDate,
         description: description.trim() || undefined,
         activityId: activityId || undefined,
         isBusiness: activityId ? 1 : undefined,
+        ...(freeSavings ? { moduleType: 'personal' } : {}),
         expenseKind: undefined,
       });
       router.push('/transactions');
@@ -110,11 +120,11 @@ export default function AddTransactionPage() {
       type: finalType,
       category: finalCategory,
       amount: value,
-      date: fromDateInput(date),
+      date: transactionDate,
       description: description.trim() || undefined,
       activityId: activityId || undefined,
       isBusiness: activityId ? 1 : 0,
-      moduleType: undefined,
+      moduleType: freeSavings ? 'personal' : undefined,
     });
     if (!saved) return;
     router.push('/transactions');

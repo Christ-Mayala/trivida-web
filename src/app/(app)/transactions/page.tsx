@@ -21,7 +21,7 @@ import { useTheme } from '@/context/ThemeProvider';
 import { useData } from '@/context/DataProvider';
 import { PageHeader, Card, EmptyState } from '@/components/ui';
 import { exportTransactionsToCSV, exportTransactionsToExcel, exportTransactionsToPDF } from '@/lib/export';
-import { formatAmount, formatDate, getCategoryColor, getPeriodDateRange } from '@/lib/format';
+import { periodBalance, formatAmount, formatDate, getCategoryColor, getPeriodDateRange } from '@/lib/format';
 import { PERIODS, PeriodMode, TRANSACTION_TYPE_LABELS } from '@/lib/constants';
 import type { Transaction } from '@/lib/types';
 
@@ -61,10 +61,10 @@ export default function TransactionsPage() {
   }, [collections.transaction, range.start, range.end, typeFilter, search]);
 
   const income = filtered.filter(isIncome).reduce((s, t) => s + t.amount, 0);
-  const expense = filtered.filter((t) => !isIncome(t) && t.type === 'depense').reduce((s, t) => s + t.amount, 0);
-  const balance = income - expense;
+  const expense = filtered.filter((t) => t.type === 'depense' && t.category !== 'Épargne').reduce((s, t) => s + t.amount, 0);
+  const balance = periodBalance(filtered);
   const incomeCount = filtered.filter(isIncome).length;
-  const expenseCount = filtered.filter((t) => !isIncome(t) && t.type === 'depense').length;
+  const expenseCount = filtered.filter((t) => t.type === 'depense' && t.category !== 'Épargne').length;
 
   const userName = user?.name || 'Utilisateur';
   const exportCsv = () => exportTransactionsToCSV(filtered, range.label);
@@ -120,7 +120,7 @@ export default function TransactionsPage() {
             <Wallet size={18} />
           </span>
           <div className="tx-kpi-body">
-            <span className="tx-kpi-label">Solde période</span>
+            <span className="tx-kpi-label">Solde de la période</span>
             <strong className={`tx-kpi-value ${balance < 0 ? 'is-negative' : ''}`}>{formatAmount(balance)}</strong>
             <span className="tx-kpi-hint">{plural(filtered.length, 'transaction')} affichée{filtered.length > 1 ? 's' : ''}</span>
           </div>
@@ -205,7 +205,7 @@ export default function TransactionsPage() {
           <div className="tx-list">
             {filtered.map((t, index) => {
               const meta = TRANSACTION_TYPE_LABELS[t.type] || TRANSACTION_TYPE_LABELS.depense;
-              const positive = isIncome(t);
+              const positive = isIncome(t) || t.type === 'retrait_epargne';
               const color = getCategoryColor(t.category, isDark);
               const tone = positive ? 'is-income' : t.type === 'depense' ? 'is-expense' : 'is-neutral';
               return (

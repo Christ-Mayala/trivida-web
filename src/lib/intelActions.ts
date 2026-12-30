@@ -73,8 +73,11 @@ const WRITE_VERB =
 const TOPIC =
   /(objectif|budget|transaction|d[ée]pense|revenu|[ée]pargne|dette|pr[êe]t|remboursement|rappel|note|facture|action|op[ée]ration)/i;
 
+import { isConsultation } from './intelConsultation';
+
 export const isIntelWriteRequest = (text: string): boolean => {
   const value = String(text || '');
+  if (isConsultation(value)) return false;
   if (WRITE_VERB.test(value) && TOPIC.test(value)) return true;
   if (/\bobjectifs?\b/i.test(value) && /\d/.test(value)) return true;
   return /(?:met|mets|mettre|mettez)\b[^.!?]{0,40}\bde\s+c[oô]t[ée]?/i.test(value) && /\d/.test(value);
@@ -204,7 +207,7 @@ const goalReference = (text: string): string => {
   const direct = text.match(/\b(?:objectif|goal)\s+(?:n°|#)?\s*(\d+)\b/i);
   if (direct) return direct[1];
   const named = text.match(/(?:objectif|goal)\s+(?:pour\s+)?(.+?)(?=\s+\d|$)/i);
-  return named ? named[1] : text;
+  return named ? named[1].replace(/[.!?]+$/, '').trim() : text;
 };
 
 const noteReference = (text: string): string => {
@@ -271,6 +274,7 @@ export const parseIntelIntent = (
   collections: { savings_goal: { id: string; name: string }[]; debt: { id: string; contactName: string }[]; intel_note: { id: string; title: string; kind: string }[]; transaction: { id: string; description?: string }[] },
 ): IntelIntent => {
   const value = String(text || '').trim();
+  if (isConsultation(value)) return { status: 'not_action' };
   const lower = value.toLowerCase();
 
   if (/annule(?:\s+la)?\s+derni(?:ere|ère)\s+action|undo\s+last/i.test(value)) {
@@ -301,13 +305,18 @@ export const parseIntelIntent = (
       if (Object.keys(changes).length === 0) return ask('Quelle information veux-tu modifier : le nom, le montant cible ou l’échéance ?');
       return { status: 'action', action: 'update_savings_goal', category: 'sensitive', payload: { goalId: goal.id, changes } };
     }
-    if (/contribu|verse|affect/i.test(value)) {
+    const allocation = /affect|[ée]pargne libre/i.test(value);
+    const deposit = /contribu|verse|ajout/i.test(value) && !/ajout\w*\s+(?:un |l['’])?objectif/i.test(value);
+    if ((deposit || allocation) && !/retir|retrait/i.test(value)) {
       const amount = amountNear(value, [/(\d[\d\s.,]*)/]);
       const ref = goalReference(value);
       const goal = findGoal({ savings_goal: collections.savings_goal }, ref);
       if (!goal) return ask('Quel objectif d’épargne concerne ce versement ? Donne son nom exact.');
       if (!amount) return ask('Quel montant veux-tu ajouter à cet objectif ?');
-      return { status: 'action', action: 'allocate_free_savings', category: 'sensitive', payload: { goalId: goal.id, amount } };
+      return {
+        status: 'action', action: allocation ? 'allocate_free_savings' : 'add_savings_contribution',
+        category: 'sensitive', payload: { goalId: goal.id, goalName: goal.name, amount },
+      };
     }
     if (/retir|retrait/i.test(value)) {
       const amount = amountNear(value, [/(\d[\d\s.,]*)/]);
@@ -315,7 +324,7 @@ export const parseIntelIntent = (
       const goal = findGoal({ savings_goal: collections.savings_goal }, ref);
       if (!goal) return ask('Quel objectif d’épargne veux-tu retraiter ? Donne son nom exact.');
       if (!amount) return ask('Quel montant veux-tu retirer de cet objectif ?');
-      return { status: 'action', action: 'withdraw_from_savings_goal', category: 'sensitive', payload: { goalId: goal.id, amount } };
+      return { status: 'action', action: 'withdraw_from_savings_goal', category: 'sensitive', payload: { goalId: goal.id, goalName: goal.name, amount } };
     }
     const amount = amountNear(value, [/(\d[\d\s.,]*)/]);
     const name = goalNameFrom(value);
@@ -424,8 +433,9 @@ export const parseIntelIntent = (
   return { status: 'not_action' };
 };
 
-export const describeIntelAction = (action: IntelAction, payload: Record<string, unknown>): string => {
-  const amount = (value: unknown) => `${Number(value).toLocaleString('fr-FR')} XAF`;
+export const describeIntelAction = (action: IntelAction, payload: Record<string, unknown>, currency = 'XAF'): string => {
+  const goalLabel = payload.goalName ? '« ' + String(payload.goalName) + ' »' : '#' + String(payload.goalId || '');
+  const amount = (value: unknown) => `${Number(value).toLocaleString('fr-FR')} ${currency}`;
   const date = (value: unknown) =>
     value ? new Date(Number(value)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   switch (action) {
@@ -442,11 +452,11 @@ export const describeIntelAction = (action: IntelAction, payload: Record<string,
     case 'set_savings_goal_status':
       return `Objectif #${String(payload.goalId || '')}\nNouveau statut : ${String(payload.status || '')}`;
     case 'add_savings_contribution':
-      return `Ajouter ${amount(payload.amount)} à l’objectif #${String(payload.goalId || '')}`;
+      return `Ajouter ${amount(payload.amount)} à l’objectif ${goalLabel}`;
     case 'withdraw_from_savings_goal':
-      return `Retirer ${amount(payload.amount)} de l’objectif #${String(payload.goalId || '')}`;
+      return `Retirer ${amount(payload.amount)} de l’objectif ${goalLabel}`;
     case 'allocate_free_savings':
-      return `Affecter ${amount(payload.amount)} de l’épargne libre à l’objectif #${String(payload.goalId || '')}`;
+      return `Affecter ${amount(payload.amount)} de l’épargne libre à l’objectif ${goalLabel}`;
     case 'set_budget':
       return payload.category
         ? `Budget « ${String(payload.category)} » : ${amount(payload.amount)}`

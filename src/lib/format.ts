@@ -48,6 +48,18 @@ export const fromDateInput = (value: string) => {
   return new Date(y, m - 1, d, 12, 0, 0).getTime();
 };
 
+// Variation du disponible sur la période, prêts et mouvements d’épargne compris.
+export const periodBalance = (transactions: Transaction[]) => transactions.reduce((sum, t) => {
+  const amount = Math.abs(Number(t.amount) || 0);
+  switch (t.type) {
+    case 'revenu': case 'loan_in': case 'loan_repayment_received': case 'retrait_epargne':
+      return sum + amount;
+    case 'depense': case 'loan_out': case 'loan_repayment_sent':
+      return t.category === 'Épargne' && Number(t.amount) <= 0 ? sum : sum - amount;
+    default: return sum;
+  }
+}, 0);
+
 export interface FortuneBreakdown {
   /** Fortune totale = revenus + emprunts/remboursements reçus − dépenses hors Épargne − prêts/remboursements versés (Business inclus). */
   total: number;
@@ -88,17 +100,21 @@ export const calculateSavingsBreakdown = (
   const isLegacyGoalMovement = (transaction: Transaction) => {
     if (transaction.moduleType || transaction.linkedId || !transaction.description) return false;
     const description = transaction.description.toLocaleLowerCase();
-    const explicitGoalPrefix = [
-      'épargne:', 'épargne · ', 'ajustement épargne:',
-      'ajustement épargne (retrait):', 'retrait épargne:', 'retrait épargne · ',
-    ].some((prefix) => description.startsWith(prefix));
-    if (!explicitGoalPrefix) return false;
-    return activeGoals.some((goal) => goal.name && description.includes(goal.name.toLocaleLowerCase()));
+    const prefix = [
+      'épargne: ', 'épargne · ', 'ajustement épargne: ', 'initialisation épargne: ',
+      'ajustement épargne (retrait): ', 'retrait épargne: ', 'retrait épargne · ',
+    ].find((candidate) => description.startsWith(candidate));
+    if (!prefix) return false;
+    return activeGoals.some((goal) => goal.name && description.slice(prefix.length).trim() === goal.name.trim().toLocaleLowerCase());
   };
   let freeFlow = 0;
   let allPersonalFlow = 0;
 
-  for (const transaction of transactions || []) {
+  // Rejouer les mouvements du plus ancien au plus récent sans modifier la liste affichée.
+  const ordered = [...(transactions || [])].sort((a, b) =>
+    a.date - b.date || (a.createdAt || 0) - (b.createdAt || 0)
+    || String(a.id).localeCompare(String(b.id), 'fr', { numeric: true }));
+  for (const transaction of ordered) {
     if (Number(transaction.isBusiness)) continue;
     let delta = 0;
     if (transaction.type === TRANSACTION_TYPES.EXPENSE && transaction.category === 'Épargne') {
@@ -113,7 +129,7 @@ export const calculateSavingsBreakdown = (
     const linkedToActiveGoal = transaction.moduleType === 'savings'
       && transaction.linkedId != null
       && activeGoalIds.has(String(transaction.linkedId));
-    if (!linkedToActiveGoal && !isLegacyGoalMovement(transaction)) freeFlow += delta;
+    if (!linkedToActiveGoal && !isLegacyGoalMovement(transaction)) freeFlow = Math.max(0, freeFlow + delta);
   }
 
   const free = Math.max(0, freeFlow, allPersonalFlow - allocated);

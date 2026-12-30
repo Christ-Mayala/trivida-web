@@ -25,7 +25,7 @@ import { useData } from '@/context/DataProvider';
 import { useAuth } from '@/context/AuthProvider';
 import { useTheme } from '@/context/ThemeProvider';
 import { PageHeader, Card } from '@/components/ui';
-import { formatAmount, formatDate, getMonthDateRange, calculateFortune, getCategoryColor } from '@/lib/format';
+import { formatAmount, formatDate, getMonthDateRange, calculateFortune, periodBalance, getCategoryColor } from '@/lib/format';
 import { TRANSACTION_TYPE_LABELS, DEFAULT_MONTHLY_BUDGET } from '@/lib/constants';
 import { getSettings } from '@/lib/settings';
 import { storage } from '@/lib/storage';
@@ -74,10 +74,10 @@ export default function DashboardPage() {
     if (transaction.type === 'retrait_epargne') return sum - Math.abs(Number(transaction.amount) || 0);
     return sum;
   }, 0);
-  const net = income - spent;
+  const net = periodBalance(monthTx);
   const savingsRate = income > 0 ? Math.round((saved / income) * 100) : 0;
 
-  const savingsGoals = collections.savings_goal;
+  const savingsGoals = collections.savings_goal.filter(g => g.status !== 'archived');
   const totalSavedGoals = savingsGoals.reduce((s, g) => s + (g.currentAmount || 0), 0);
   const goalsTarget = savingsGoals.reduce((s, g) => s + (g.targetAmount || 0), 0);
   const goalsPct = goalsTarget > 0 ? Math.min(100, Math.round((totalSavedGoals / goalsTarget) * 100)) : 0;
@@ -122,11 +122,11 @@ export default function DashboardPage() {
   const kpis = [
     {
       href: '/savings',
-      label: 'Objectifs épargne',
-      value: formatAmount(totalSavedGoals),
+      label: 'Épargne personnelle',
+      value: formatAmount(fortune.personalSavings, false),
       hint: savingsGoals.length
         ? `${plural(savingsGoals.length, 'objectif')}${goalsTarget > 0 ? ` · ${goalsPct} % atteint` : ''}`
-        : 'Aucun objectif défini',
+        : 'Épargne libre',
       icon: PiggyBank,
       tone: 'primary' as const,
     },
@@ -213,8 +213,8 @@ export default function DashboardPage() {
           <div className="dash-hero-meta">
             <span className={`dash-hero-trend ${net >= 0 ? 'is-up' : 'is-down'}`}>
               {net >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-              {net >= 0 ? '+' : '−'}
-              {formatAmount(Math.abs(net))} ce mois-ci
+              Solde du mois {net >= 0 ? '+' : '−'}
+              {formatAmount(Math.abs(net))}
             </span>
             {income > 0 && (
               <span className="dash-hero-trend is-neutral">

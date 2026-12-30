@@ -68,7 +68,7 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      tagline="Créez votre compte et commencez à mieux gérer votre argent dès aujourd'hui."
+      tagline="Un premier budget, un projet à financer. Commencez à votre rythme."
       features={FEATURES}
       title="Créer un compte"
       subtitle="Sauvegardez vos données et retrouvez-les sur tous vos appareils."
@@ -146,13 +146,13 @@ export default function RegisterPage() {
             />
           </div>
         </Field>
-        <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
+        <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
           {loading ? 'Création…' : "S'inscrire"} <ArrowRight size={18} aria-hidden="true" />
         </button>
       </form>
 
       <div className="divider"><span>ou</span></div>
-      <button type="button" className="btn btn-outline btn-block auth-oauth-btn" onClick={handleGoogle} disabled={googleBusy || loading}>
+      <button type="button" className="btn btn-outline btn-block auth-oauth-btn" onClick={handleGoogle} aria-busy={googleBusy} disabled={googleBusy || loading}>
         <GoogleIcon /> {googleBusy ? 'Inscription…' : "S'inscrire avec Google"}
       </button>
       {googleError && <div className="auth-inline-error"><ErrorBox message={googleError} /></div>}
