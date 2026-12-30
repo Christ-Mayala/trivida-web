@@ -1,0 +1,15 @@
+interface:
+  display_name: Professional Design Studio V3
+  short_description: Refonte web et mobile, motion et sécurité défensive
+  default_prompt: Utilise $professional-design-studio pour refondre le parcours principal
+    sur web et mobile, tester les interactions et vérifier les protections avec des
+    données fictives.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

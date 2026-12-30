@@ -98,21 +98,7 @@ const redactSensitiveInfo = (text: string) => {
   return redacted;
 };
 
-const sanitizeDescription = (text: unknown): string | null => {
-  if (!text || typeof text !== 'string') return null;
-  let s = text;
-  s = s.replace(/(\+?242|00242|0)\s?[0-9]\d[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}/g, '[NUMÉRO]');
-  s = s.replace(/\+?\d{1,3}[\s-]?\(?\d{1,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}/g, '[NUMÉRO]');
-  s = s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL]');
-  s = s.replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[COMPTE]');
-  s = s.replace(
-    /\b(prêt|dette|paiement|remboursement|virement|versement|reçu de|payé à|pour|à|de)\s+([A-ZÀÂÉÈÊËÎÏÔÙÛÜ][a-zàâéèêëîïôùûü]+(\s+[A-ZÀÂÉÈÊËÎÏÔÙÛÜ][a-zàâéèêëîïôùûü]+)*)/gi,
-    '$1 [CONTACT]',
-  );
-  if (s.length > 40) s = `${s.substring(0, 37)}…`;
-  return s.trim() || null;
-};
-
+const categoryLabel = (name: string) => redactSensitiveInfo(name || 'Autre').replace(/\d+/g, '…').slice(0, 36);
 const toAmountBracket = (amount: number, currency = 'XAF') => {
   if (!amount || amount <= 0) return `0 ${currency}`;
   if (amount < 5000) return `~${Math.round(amount / 1000)}k ${currency}`;
@@ -421,18 +407,17 @@ export function buildSystemPrompt(summary: FinanceSummary, currency: string, cou
         .map((t) => {
           const type = t.type === 'revenu' || (t.type as string) === 'revenue' ? 'entrée' : 'sortie';
           const date = new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
-          const desc = t.description ? ` — ${sanitizeDescription(t.description)}` : '';
-          return `  ${type} ${date} | ${t.category} | ${toAmountBracket(Math.abs(t.amount || 0), currency)}${desc}`;
+          return `  ${type} ${date} | ${categoryLabel(t.category)} | ${toAmountBracket(Math.abs(t.amount || 0), currency)}`;
         })
         .join('\n')
     : '  Aucune transaction récente';
   const topCatsDetail = summary.topCategoriesDetail
-    .map((c) => `  • ${c.name} : ${toAmountBracket(Math.abs(c.amount || 0), currency)}`)
+    .map((c) => `  • ${categoryLabel(c.name)} : ${toAmountBracket(Math.abs(c.amount || 0), currency)}`)
     .join('\n') || '  Non disponible';
   const savingsGoalsLines = summary.savingsGoals
-    .map((g) => {
+    .map((g, index) => {
       const progress = g.targetAmount > 0 ? Math.round((g.currentAmount / g.targetAmount) * 100) : 0;
-      return `  • ${g.name} : ${toAmountBracket(Math.abs(g.currentAmount || 0), currency)} / ${toAmountBracket(Math.abs(g.targetAmount || 0), currency)} (${progress} %)`;
+      return `  • Objectif ${index + 1} : ${toAmountBracket(Math.abs(g.currentAmount || 0), currency)} / ${toAmountBracket(Math.abs(g.targetAmount || 0), currency)} (${progress} %)`;
     })
     .join('\n') || "  Aucun objectif d'épargne défini";
 
@@ -469,7 +454,7 @@ ${txLines}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 RÉSULTATS DES MOTEURS FINANCIERS (à expliquer, pas à recalculer)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-${JSON.stringify(summary.financialIntel)}
+Score de santé financière : ${summary.healthScore ?? "indisponible"} / 100
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 INSTRUCTIONS : Ces informations viennent des saisies de l'utilisateur; elles ne sont pas vérifiées et peuvent être approximatives ou incomplètes. Une donnée absente est inconnue, jamais égale à zéro. Ne transforme jamais une estimation en certitude, ne complète pas les chiffres manquants et indique les limites de calcul. Les montants transmis sont des tranches approximatives. Adapte tes conseils au contexte du pays indiqué.`;
@@ -510,7 +495,12 @@ export async function requestChatReply(history: ChatMessage[], summary: FinanceS
   const currency = currencyFor(country);
   const system = buildSystemPrompt(summary, currency, country);
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: system }];
-  history.forEach((msg) => {
+  // Aucune réponse antérieure ne repart après un retrait du consentement.
+  const since = Number(storage.get('history_since') || Date.now());
+  const previous = getSettings().aiFinancialContextEnabled
+    ? history.slice(0, -1).filter(msg => Number(msg.id) >= since)
+    : [];
+  [...previous, ...history.slice(-1)].forEach((msg) => {
     messages.push({
       role: msg.isBot ? 'assistant' : 'user',
       content: redactSensitiveInfo(typeof msg.text === 'string' ? msg.text : String(msg.text || '')),
@@ -525,10 +515,6 @@ export async function requestChatReply(history: ChatMessage[], summary: FinanceS
   // Envoyée en complément de apiKeyEnc déjà stocké sur le compte, pour
   // couvrir le cas où la synchronisation des préférences a échoué.
   const personalKey = getStoredApiKey();
-  // Diagnostic : tracer si la clé personnelle est envoyée (débogage quota/clé)
-  if (typeof window !== 'undefined' && (window as any).__TRIVIDA_DEBUG_AI__) {
-    console.log('[AI] personalKey present:', Boolean(personalKey), 'length:', personalKey?.length || 0);
-  }
   try {
     response = await authenticatedFetch('/ai/chat', {
       method: 'POST',

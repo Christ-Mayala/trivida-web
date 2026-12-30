@@ -66,18 +66,68 @@ export interface FortuneBreakdown {
 interface FortuneAccumulator {
   in: number;
   out: number;
-  savingsDeposits: number;
-  savingsWithdrawals: number;
 }
+
+export interface SavingsBreakdown {
+  total: number;
+  allocated: number;
+  free: number;
+}
+
+/**
+ * Sépare les objectifs actifs de l'épargne libre. Un dépôt sans objectif lié
+ * reste libre même si son `moduleType` vaut `personal` ou une autre valeur.
+ */
+export const calculateSavingsBreakdown = (
+  transactions: Transaction[],
+  goals: SavingsGoal[] = [],
+): SavingsBreakdown => {
+  const activeGoals = (goals || []).filter((goal) => goal && goal.status !== 'archived');
+  const activeGoalIds = new Set(activeGoals.map((goal) => String(goal.id)));
+  const allocated = activeGoals.reduce((sum, goal) => sum + Math.max(0, Number(goal.currentAmount) || 0), 0);
+  const isLegacyGoalMovement = (transaction: Transaction) => {
+    if (transaction.moduleType || transaction.linkedId || !transaction.description) return false;
+    const description = transaction.description.toLocaleLowerCase();
+    const explicitGoalPrefix = [
+      'épargne:', 'épargne · ', 'ajustement épargne:',
+      'ajustement épargne (retrait):', 'retrait épargne:', 'retrait épargne · ',
+    ].some((prefix) => description.startsWith(prefix));
+    if (!explicitGoalPrefix) return false;
+    return activeGoals.some((goal) => goal.name && description.includes(goal.name.toLocaleLowerCase()));
+  };
+  let freeFlow = 0;
+  let allPersonalFlow = 0;
+
+  for (const transaction of transactions || []) {
+    if (Number(transaction.isBusiness)) continue;
+    let delta = 0;
+    if (transaction.type === TRANSACTION_TYPES.EXPENSE && transaction.category === 'Épargne') {
+      if (Number(transaction.amount) > 0) delta = Math.abs(Number(transaction.amount) || 0);
+    } else if (transaction.type === TRANSACTION_TYPES.SAVINGS_WITHDRAWAL) {
+      delta = -Math.abs(Number(transaction.amount) || 0);
+    } else {
+      continue;
+    }
+
+    allPersonalFlow += delta;
+    const linkedToActiveGoal = transaction.moduleType === 'savings'
+      && transaction.linkedId != null
+      && activeGoalIds.has(String(transaction.linkedId));
+    if (!linkedToActiveGoal && !isLegacyGoalMovement(transaction)) freeFlow += delta;
+  }
+
+  const free = Math.max(0, freeFlow, allPersonalFlow - allocated);
+  return { total: allocated + free, allocated, free };
+};
 
 /**
  * Calcul canonique de la fortune, partagé avec le mobile (useTransactions.calculateCurrentBalance).
  * L'épargne n'est pas une dépense : elle reste dans la fortune totale mais est retirée du disponible.
- * L'épargne vaut au moins la somme des objectifs actifs (même règle que le mobile).
+ * L'épargne personnelle additionne les objectifs actifs et le flux net libre.
  */
 export const calculateFortune = (transactions: Transaction[], goals: SavingsGoal[] = []): FortuneBreakdown => {
-  const personal: FortuneAccumulator = { in: 0, out: 0, savingsDeposits: 0, savingsWithdrawals: 0 };
-  const business: FortuneAccumulator = { in: 0, out: 0, savingsDeposits: 0, savingsWithdrawals: 0 };
+  const personal: FortuneAccumulator = { in: 0, out: 0 };
+  const business: FortuneAccumulator = { in: 0, out: 0 };
 
   for (const t of transactions) {
     const rawAmount = Number(t.amount) || 0;
@@ -91,8 +141,7 @@ export const calculateFortune = (transactions: Transaction[], goals: SavingsGoal
         break;
       case TRANSACTION_TYPES.EXPENSE:
         if (t.category === 'Épargne') {
-          // Les anciennes lignes Épargne à montant négatif (bug historique) sont ignorées.
-          if (rawAmount > 0) bucket.savingsDeposits += rawAmount;
+          // Un dépôt d'épargne est un transfert interne, pas une dépense.
         } else {
           bucket.out += amount;
         }
@@ -102,7 +151,7 @@ export const calculateFortune = (transactions: Transaction[], goals: SavingsGoal
         bucket.out += amount;
         break;
       case TRANSACTION_TYPES.SAVINGS_WITHDRAWAL:
-        bucket.savingsWithdrawals += amount;
+        // Un retrait change la répartition, pas la fortune totale.
         break;
       default:
         break;
@@ -111,15 +160,17 @@ export const calculateFortune = (transactions: Transaction[], goals: SavingsGoal
 
   const personalTotal = personal.in - personal.out;
   const businessTotal = business.in - business.out;
-  const rawPersonalSavings = personal.savingsDeposits - personal.savingsWithdrawals;
-  const businessSavings = business.savingsDeposits - business.savingsWithdrawals;
-  // Épargne = max(flux net d'épargne, somme des objectifs actifs) : un ancien
-  // retrait hors objectif ne doit pas masquer l'argent rangé dans les objectifs.
-  const goalsTotal = (goals || [])
-    .filter((g) => g && g.status !== 'archived')
-    .reduce((s, g) => s + Math.max(0, Number(g.currentAmount) || 0), 0);
-  const personalSavings =
-    rawPersonalSavings + Math.max(0, goalsTotal - (rawPersonalSavings + businessSavings));
+  const businessSavings = transactions.reduce((sum, transaction) => {
+    if (!Number(transaction.isBusiness)) return sum;
+    if (transaction.type === TRANSACTION_TYPES.EXPENSE && transaction.category === 'Épargne') {
+      return sum + (Number(transaction.amount) > 0 ? Math.abs(Number(transaction.amount) || 0) : 0);
+    }
+    if (transaction.type === TRANSACTION_TYPES.SAVINGS_WITHDRAWAL) {
+      return sum - Math.abs(Number(transaction.amount) || 0);
+    }
+    return sum;
+  }, 0);
+  const personalSavings = calculateSavingsBreakdown(transactions, goals).total;
   const personalAvailable = personalTotal - personalSavings;
   const businessAvailable = businessTotal - businessSavings;
   const total = personalTotal + businessTotal;

@@ -4,12 +4,16 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, PiggyBank, Pencil, Plus, Target, Trash2, TrendingUp, Wallet } from 'lucide-react';
 import { useData } from '@/context/DataProvider';
 import { Card, EmptyState, ErrorBox, Field, Modal, PageHeader } from '@/components/ui';
-import { formatAmount, formatDate, fromDateInput, toDateInput } from '@/lib/format';
+import { calculateSavingsBreakdown, formatAmount, formatDate, fromDateInput, toDateInput } from '@/lib/format';
 import type { SavingsGoal } from '@/lib/types';
 
 export default function SavingsPage() {
   const { collections, add, update, remove } = useData();
   const goals = collections.savings_goal;
+  const savingsBreakdown = useMemo(
+    () => calculateSavingsBreakdown(collections.transaction, goals),
+    [collections.transaction, goals],
+  );
   const [showForm, setShowForm] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
   const [depositGoal, setDepositGoal] = useState<SavingsGoal | null>(null);
@@ -22,10 +26,11 @@ export default function SavingsPage() {
 
   const totals = useMemo(() => {
     const target = goals.reduce((s, g) => s + g.targetAmount, 0);
-    const saved = goals.reduce((s, g) => s + (g.currentAmount || 0), 0);
+    const goalSaved = goals.reduce((s, g) => s + (g.currentAmount || 0), 0);
+    const saved = savingsBreakdown.total;
     const done = goals.filter((g) => g.targetAmount > 0 && (g.currentAmount || 0) >= g.targetAmount).length;
-    return { target, saved, pct: target > 0 ? (saved / target) * 100 : 0, done };
-  }, [goals]);
+    return { target, saved, pct: target > 0 ? (goalSaved / target) * 100 : 0, done };
+  }, [goals, savingsBreakdown.total]);
 
   const openCreate = () => {
     setEditingGoal(null);
@@ -179,6 +184,17 @@ export default function SavingsPage() {
             </div>
           </div>
         </div>
+      </Card>
+
+      <Card className="sv-free-card">
+        <div className="sv-free-main">
+          <span className="sv-free-icon"><Wallet size={18} /></span>
+          <div>
+            <strong>Épargne libre</strong>
+            <span>Argent mis de côté sans objectif précis</span>
+          </div>
+        </div>
+        <strong className="sv-free-amount">{formatAmount(savingsBreakdown.free, false)}</strong>
       </Card>
 
       {goals.length === 0 ? (

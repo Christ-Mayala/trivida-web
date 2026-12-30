@@ -1,5 +1,9 @@
 'use client';
 
+import './studio.css';
+import { syncPrivacy } from '@/lib/webPrivacy';
+import { getSettings } from '@/lib/settings';
+import { authenticatedJson } from '@/lib/api';
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lock, KeyRound } from 'lucide-react';
@@ -113,6 +117,41 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setChecked(true);
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    const update = () => { void syncPrivacy(); };
+    void syncPrivacy().then(ok => {
+      if (ok && getSettings().analyticsEnabled && !sessionStorage.getItem('trivida_counted')) {
+        sessionStorage.setItem('trivida_counted', '1');
+        void authenticatedJson('/auth/web/visit', { method: 'POST', body: '{}' })
+          .catch(() => sessionStorage.removeItem('trivida_counted'));
+      }
+    });
+    window.addEventListener('focus', update);
+    window.addEventListener('online', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('online', update);
+    };
+  }, [user]);
+
+  useEffect(() => {
+    let last = Date.now();
+    const check = () => {
+      if (Date.now() - last >= 5 * 60_000 && securityService.isPinEnabled()) setLocked(true);
+    };
+    const activity = () => { check(); last = Date.now(); };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    events.forEach(name => window.addEventListener(name, activity, true));
+    window.addEventListener('focus', check);
+    const timer = setInterval(check, 5000);
+    return () => {
+      clearInterval(timer);
+      events.forEach(name => window.removeEventListener(name, activity, true));
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+
   // Synchronisation au retour de la connexion et périodique tant qu'un compte est connecté.
   useEffect(() => {
     if (!user) return;
@@ -136,7 +175,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <AppShell>{children}</AppShell>
+      {!locked && <AppShell>{children}</AppShell>}
       {locked && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'var(--background)' }}>
           <LockScreen onUnlock={() => setLocked(false)} />

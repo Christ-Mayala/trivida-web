@@ -41,3 +41,16 @@ export const PLANS: Record<PlanId, Plan> = {
     ],
   },
 };
+
+export function displayPlan(user?: {
+  plan?: string;
+  premiumPlan?: string;
+  isPremium?: boolean;
+  premiumUntil?: string | null;
+} | null) {
+  const raw = user?.premiumPlan || user?.plan;
+  if (raw === 'premium') return 'Premium';
+  if (raw === 'business') return 'Business';
+  if (raw === 'free' || raw === 'basic' || raw === 'starter' || !raw) return 'Gratuit';
+  return raw;
+}

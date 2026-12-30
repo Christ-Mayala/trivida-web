@@ -1,5 +1,8 @@
 'use client';
 
+import { displayPlan } from '@/lib/subscriptionPlans';
+import { DeviceSessions } from '@/components/DeviceSessions';
+import { setPrivacy, privacyKeys } from '@/lib/webPrivacy';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,7 +15,7 @@ import { useAuth } from '@/context/AuthProvider';
 import { useTheme } from '@/context/ThemeProvider';
 import { useOnboarding } from '@/context/OnboardingProvider';
 import { Badge, Card, ErrorBox, Field, Modal, NoticeBox, PageHeader } from '@/components/ui';
-import { authApi, TOKEN_KEYS } from '@/lib/api';
+import { authApi, sessionRequest, TOKEN_KEYS } from '@/lib/api';
 import { getSettings, saveSettings } from '@/lib/settings';
 import { storage } from '@/lib/storage';
 import { clearCollections, syncService, SyncState } from '@/lib/sync';
@@ -110,7 +113,13 @@ export default function SettingsPage() {
   useEffect(() => {
     refreshLocal();
     const unsub = syncService.subscribe(setSyncState);
-    return unsub;
+    window.addEventListener('trivida-privacy', refreshLocal);
+    window.addEventListener('storage', refreshLocal);
+    return () => {
+      unsub();
+      window.removeEventListener('trivida-privacy', refreshLocal);
+      window.removeEventListener('storage', refreshLocal);
+    };
   }, [refreshLocal]);
 
   // Préférences du compte : même route et mêmes clés que le mobile (GET /intel/preferences).
@@ -187,7 +196,6 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     await logout();
-    router.replace('/login');
   };
 
   const handleResetData = () => {
@@ -201,6 +209,7 @@ export default function SettingsPage() {
     setBusy(true);
     try {
       await authApi.deleteAccount();
+      await sessionRequest('clear').catch(() => null);
       clearCollections();
       storage.remove(TOKEN_KEYS.ACCESS);
       storage.remove(TOKEN_KEYS.REFRESH);
@@ -215,6 +224,13 @@ export default function SettingsPage() {
   };
 
   const toggleSetting = (key: keyof ReturnType<typeof getSettings>, value: boolean) => {
+    const privacy = privacyKeys.find(name => name === key);
+    if (privacy && isAuthenticated) {
+      void setPrivacy(privacy, value).then(ok => {
+        if (!ok) setError('Préférence locale enregistrée. Synchronisation en attente.');
+      });
+      return;
+    }
     saveSettings({ [key]: value });
   };
 
@@ -297,7 +313,7 @@ export default function SettingsPage() {
       <div className="profile-card">
         <div className="profile-glow" aria-hidden="true" />
         <div className="profile-top">
-          <span className="profile-elite"><span className="profile-elite-dot" />ELITE</span>
+          <span className="profile-elite"><span className="profile-elite-dot" /> {isGuest ? 'Invité' : displayPlan(user)}</span>
           {!isGuest && (
             <button type="button" className="profile-edit" onClick={() => { setName(user?.name || ''); setTelephone(user?.telephone || ''); setError(''); setEditOpen(true); }}>
               Modifier
@@ -437,17 +453,19 @@ export default function SettingsPage() {
           </div>
           <div className="divider" />
           {row(<KeyRound size={18} />, pinEnabled ? 'Modifier le code PIN Trivida' : 'Activer un code PIN Trivida',
-            pinEnabled ? 'Code actif — le verrouillage demande le code PIN' : 'Verrouillage indépendant de l’appareil (4 à 6 chiffres)',
+            pinEnabled ? 'Verrouillage après 5 minutes sans activité' : 'Verrouillage indépendant de l’appareil (4 à 6 chiffres)',
             <ChevronRight size={18} className="muted" />, () => router.push('/settings/pin'))}
         </Card>
       </section>
+
+      {isAuthenticated && <DeviceSessions />}
 
       {/* ── CONFIDENTIALITÉ ET DONNÉES ── */}
       <section>
         <div className="settings-section-title">CONFIDENTIALITÉ ET DONNÉES</div>
         <Card>
           {row(analyticsEnabled ? <ChartColumn size={18} /> : <EyeOff size={18} />, 'Envoyer les statistiques d’utilisation',
-            analyticsEnabled ? 'Activé — Trivida reçoit des événements généraux d’utilisation.' : 'Arrêté — aucune statistique d’utilisation n’est envoyée.',
+            analyticsEnabled ? 'Activé — Trivida compte les ouvertures par onglet, sans contenu financier.' : 'Arrêté — aucune statistique d’utilisation n’est envoyée.',
             switchBtn(analyticsEnabled, () => {
               const next = !analyticsEnabled;
               setAnalyticsEnabled(next);
@@ -455,7 +473,7 @@ export default function SettingsPage() {
             }, 'Envoyer les statistiques d’utilisation'))}
           <div className="settings-info-box">
             <strong>Ce qui est envoyé maintenant</strong>
-            <p>{analyticsEnabled ? 'Les statistiques générales d’usage sont envoyées.' : 'Aucune statistique d’usage n’est envoyée.'}</p>
+            <p>{analyticsEnabled ? 'Un compteur d’ouvertures est associé au compte.' : 'Aucune statistique d’usage n’est envoyée.'}</p>
             <p>Ce choix est indépendant des autorisations Intel. Même avec les statistiques arrêtées, le texte de ta question est envoyé au chat IA pour qu’il puisse répondre. Les autorisations de consultation et d’action se règlent dans la section « Autorisations Intel » ci-dessous.</p>
           </div>
         </Card>

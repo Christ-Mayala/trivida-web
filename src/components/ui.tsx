@@ -106,10 +106,23 @@ export function Modal({
   title: string;
   children: React.ReactNode;
 }) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const node = ref.current;
+    if (!open || !node) return;
+    const trigger = document.activeElement;
+    node.showModal();
+    return () => {
+      node.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <dialog ref={ref} aria-label={title} className="modal-overlay" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{title}</span>
           <button className="icon-btn" onClick={onClose} aria-label="Fermer">
@@ -118,7 +131,7 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -143,7 +156,7 @@ export function Progress({ value }: { value: number }) {
 
 export function ErrorBox({ message }: { message?: string | null }) {
   if (!message) return null;
-  return <div className="error-box">{message}</div>;
+  return <div className="error-box" role="alert">{message}</div>;
 }
 
 export function NoticeBox({ children }: { children: React.ReactNode }) {

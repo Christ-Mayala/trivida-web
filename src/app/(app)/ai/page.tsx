@@ -1,5 +1,6 @@
 'use client';
 
+import { syncPrivacy } from '@/lib/webPrivacy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -175,17 +176,36 @@ export default function AiPage() {
   const loadedRef = useRef(false);
   const { execute } = useIntelActions();
 
-  // Agrandissement automatique du champ de saisie : les longues saisies restent visibles
-  useEffect(() => {
+  // Les anciens navigateurs ne savent pas adapter une zone de texte à son contenu.
+  React.useLayoutEffect(() => {
     const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    if (!el || CSS.supports('field-sizing', 'content')) return;
+    const resize = () => {
+      const scroll = el.scrollTop;
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+      el.scrollTop = el.selectionEnd === el.value.length ? el.scrollHeight : scroll;
+    };
+    resize();
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [inputText]);
 
   useEffect(() => {
-    const settings = getSettings() as { aiFinancialContextEnabled?: boolean };
-    setContextEnabled(settings.aiFinancialContextEnabled === true);
+    const update = () => setContextEnabled(getSettings().aiFinancialContextEnabled === true);
+    update();
+    window.addEventListener('storage', update);
+    window.addEventListener('trivida-privacy', update);
+    return () => {
+      window.removeEventListener('storage', update);
+      window.removeEventListener('trivida-privacy', update);
+    };
   }, []);
 
   // Brouillon transmis depuis les raccourcis du tableau de bord : pré-remplit la question.
@@ -284,6 +304,14 @@ export default function AiPage() {
 
     let botText: string;
     let isError = false;
+    if (!(await syncPrivacy())) {
+      setBanner('Autorisations non vérifiées. Réessayez une fois la connexion rétablie.');
+      setMessages(messages);
+      setInputText(userText);
+      sendingRef.current = false;
+      setSending(false);
+      return;
+    }
     const settings = getSettings();
     if (isIntelWriteRequest(userText)) {
       const intent = parseIntelIntent(userText, collections);
@@ -568,14 +596,14 @@ export default function AiPage() {
           >
             <textarea
               ref={inputRef}
-              className="input ai-input"
+              className="ai-input"
               rows={1}
               placeholder="Écris ta question…"
               value={inputText}
               aria-label="Message à envoyer à l’assistant"
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   void handleSend();
                 }

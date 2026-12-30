@@ -22,6 +22,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { login, user } = useAuth();
   const [email, setEmail] = useState('');
+  const [remember, setRemember] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -30,6 +31,7 @@ export default function LoginPage() {
   const [googleError, setGoogleError] = useState('');
 
   useEffect(() => {
+    if (storage.get('expired')) setError('Session expirée. Reconnectez-vous pour retrouver vos modifications locales.');
     const lastEmail = storage.get('last_email');
     if (lastEmail) setEmail(lastEmail);
   }, []);
@@ -46,7 +48,7 @@ export default function LoginPage() {
     }
     setLoading(true);
     setError('');
-    const result = await login(email.trim(), password);
+    const result = await login(email.trim(), password, remember);
     setLoading(false);
     if (result.success) router.replace('/dashboard');
     else setError(result.error || 'Une erreur est survenue');
@@ -104,6 +106,10 @@ export default function LoginPage() {
             </button>
           </div>
         </Field>
+        <label className="row" style={{ cursor: 'pointer', marginBlock: 12 }}>
+          <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />
+          Rester connecté sur cet appareil
+        </label>
         <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={loading}>
           {loading ? 'Connexion…' : 'Se connecter'} <ArrowRight size={18} aria-hidden="true" />
         </button>

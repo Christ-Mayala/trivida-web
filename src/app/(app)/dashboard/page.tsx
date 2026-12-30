@@ -67,9 +67,13 @@ export default function DashboardPage() {
   );
   const income = monthTx.filter((t) => t.type === 'revenu').reduce((s, t) => s + t.amount, 0);
   const spent = monthTx.filter((t) => t.type === 'depense' && t.category !== 'Épargne').reduce((s, t) => s + t.amount, 0);
-  const saved = monthTx
-    .filter((t) => t.type === 'depense' && t.category === 'Épargne')
-    .reduce((s, t) => s + t.amount, 0);
+  const saved = monthTx.reduce((sum, transaction) => {
+    if (transaction.type === 'depense' && transaction.category === 'Épargne') {
+      return sum + (Number(transaction.amount) > 0 ? Math.abs(Number(transaction.amount) || 0) : 0);
+    }
+    if (transaction.type === 'retrait_epargne') return sum - Math.abs(Number(transaction.amount) || 0);
+    return sum;
+  }, 0);
   const net = income - spent;
   const savingsRate = income > 0 ? Math.round((saved / income) * 100) : 0;
 
@@ -220,6 +224,13 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="dash-hero-stats">
+          {(income > 0 || spent > 0) && (
+            <div className="monthly-comparison" aria-hidden="true">
+              {[income, spent].map((value, index) => (
+                <span key={index} style={{ width: Math.max(0, value) / Math.max(income, spent) * 100 + '%' }} />
+              ))}
+            </div>
+          )}
           <div className="dash-hero-stat">
             <span className="dash-hero-stat-icon is-in">
               <ArrowUpRight size={16} />
@@ -243,7 +254,7 @@ export default function DashboardPage() {
               <PiggyBank size={16} />
             </span>
             <div className="dash-hero-stat-body">
-              <span className="dash-hero-stat-label">Épargne du mois</span>
+              <span className="dash-hero-stat-label">Épargne nette du mois</span>
               <strong className="dash-hero-stat-value">{formatAmount(saved)}</strong>
             </div>
           </div>

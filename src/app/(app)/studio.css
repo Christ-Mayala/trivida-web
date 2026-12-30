@@ -1,0 +1,166 @@
+/* Espace privé · surfaces et repères communs */
+.app-shell {
+  --line: color-mix(in srgb, var(--outline-variant) 68%, transparent);
+  --wash: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  --lift: 0 2px 3px #062e2204, 0 12px 32px #062e2208;
+  --curve: 22px;
+  --ease: cubic-bezier(.2,.75,.25,1);
+  background: linear-gradient(150deg, var(--wash), var(--background) 58%) fixed;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell .sidebar {
+  background: radial-gradient(ellipse at 10% 0%, #105b49, transparent 45%), #062f28;
+  border: none;
+  scrollbar-color: #438073 transparent;
+  color: white;
+}
+.sidebar .sidebar-head { padding-block: 10px 16px; border-bottom: 1px solid #ffffff24 }
+.sidebar .brand .brand-name { color: white }
+.sidebar .sidebar-toggle, .sidebar .install-sidebar { color: #dcfff4; background: #ffffff10 }
+.sidebar .sidebar-scroll { scrollbar-width: thin; padding-inline: 3px }
+.sidebar .nav-section { color: #b5dece; letter-spacing: .12em; font-size: 10px; margin-top: 15px }
+.app-shell .sidebar .nav-item { color: #e2f2ec; border-radius: 12px; gap: 13px; min-height: 42px }
+.app-shell .sidebar .nav-item:hover, .sidebar .sidebar-toggle:hover { background: #ffffff19 }
+.app-shell .sidebar .nav-item.active { color: #05372c; background: #aff1d7; font-weight: 750 }
+.app-shell .topbar {
+  width: 100%; max-width: 1240px; margin: 0 auto 24px; border: 0; border-radius: 0;
+  box-shadow: none; padding: 12px 0; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  backdrop-filter: blur(20px);
+}
+.app-shell .topbar-greeting { text-align: right; background: none; border: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.app-shell .topbar-greeting a { color: var(--on-background); font-weight: 650 }
+.studio-find {
+  display: flex; align-items: center; gap: 10px; width: min(28vw, 330px);
+  background: var(--surface); border: 1px solid var(--line); padding: 10px 14px;
+  border-radius: 14px; color: var(--on-surface-variant); cursor: pointer; font-size: 14px;
+}
+.studio-find kbd { margin-left: auto; background: var(--wash); padding: 3px 7px; border-radius: 6px; font: inherit; font-size: 12px }
+.studio-menu {
+  width: min(500px, 95vw); max-height: 82dvh; margin: auto; padding: 0;
+  background: var(--surface); color: var(--on-surface); border: 1px solid var(--line); border-radius: 24px;
+  overscroll-behavior: contain;
+}
+.studio-menu::backdrop, dialog.modal-overlay::backdrop { background: #001f1999; backdrop-filter: blur(6px) }
+body:has(:is(.studio-menu, .modal-overlay)[open]) { overflow: hidden }
+.studio-list { padding: 16px }
+.studio-list .mobile-menu-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px }
+.studio-list input { position: sticky; top: 0; z-index: 2; width: 100%; background: var(--surface); padding: 14px; border: 1px solid var(--outline); border-radius: 12px; color: inherit; font-size: 16px }
+.studio-list .nav-item { min-height: 46px }
+dialog.modal-overlay { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: none; background: none; color: inherit; backdrop-filter: none }
+dialog.modal-overlay:not([open]) { display: none }
+.app-shell :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px }
+.app-shell .sidebar :focus-visible { outline-color: #a7ffde }
+.app-shell .page-header { flex-wrap: wrap; margin-bottom: clamp(16px, 2vw, 28px) }
+.app-shell .page-title, .app-shell .ai-empty-title { font-size: clamp(26px, 2.6vw, 40px); letter-spacing: -.045em; line-height: 1.12; text-wrap: balance }
+.app-shell .page-subtitle { margin-top: 6px; line-height: 1.45; font-size: 15px }
+.app-shell .card:not(.hero-card), .app-shell :is(.tx-kpi,.dt-kpi,.rc-kpi,.rp-kpi,.sy-kpi,.ai-suggestion-card) {
+  border-color: var(--line); box-shadow: var(--lift); border-radius: var(--curve);
+}
+.app-shell :is(.btn,.icon-btn,.chip,.nav-item,.ai-suggestion-card,.studio-find) {
+  transition: background-color .2s, border-color .2s, transform .22s var(--ease), box-shadow .22s;
+}
+.app-shell .btn { border-radius: 14px; min-height: 44px; font-weight: 680 }
+.app-shell :is(.btn,.icon-btn,.chip):active { transform: scale(.97) }
+.app-shell .field :is(input,select,textarea):focus, .studio-find:hover {
+  border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb,var(--primary) 12%,transparent);
+}
+.app-shell :is(.tx-form-card,.pin-page .card,.tm-page .card,.cl-card,.sm-panel,.ab-page .card:not(.hero-card)) { padding: clamp(16px, 2vw, 28px) }
+.app-shell :is(.tx-amount-box,.sm-muted-box,.sy-pull-list,.nt-empty-card,.ai-empty-icon) { background: var(--wash); border-radius: 18px }
+.app-shell .empty-state { padding: 36px 14px; text-wrap: pretty }
+.app-shell :is(.tx-list-head,.ab-card-head,.tm-card-head,.sm-card-head,.sy-card-head,.cl-card-head,.pin-card-head) { padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 16px }
+.app-shell :is(.ai-bubble,.ab-card-text,.gd-hero-text,.empty-state,.notice-box,.error-box) { line-height: 1.6; overflow-wrap: anywhere }
+.app-shell :is(.tx-toolbar,.fc-toolbar,.segmented,.bz-panel-card,.ai-composer-inner) { border-radius: 18px; border-color: var(--line) }
+.app-shell :is(.tx-kpi-value,.dt-kpi-value,.rp-kpi-value,.rc-kpi-value,.sy-kpi-value,.stat-value) { letter-spacing: -.035em; overflow-wrap: anywhere }
+.app-shell :is(.dash-hero,.sv-hero,.bz-hero,.gd-hero,.ab-hero,.sm-hero).card {
+  background: radial-gradient(ellipse at 85% 0%, #138565,transparent 60%), linear-gradient(120deg,#042f29,#055845);
+  color: white; border-radius: 26px; box-shadow: 0 16px 34px #02453218;
+}
+.app-shell :is(.dash-hero-glow,.sv-hero-glow,.bz-hero-glow,.gd-hero-glow,.ab-hero-glow,.sm-hero-glow) {
+  position: absolute; inset: -30% -20% -110% 25%; width: auto; height: auto; border-radius: 0;
+  background: repeating-radial-gradient(ellipse at 60% 95%,transparent 0 12px,#adffe638 13px, transparent 14px);
+  mask-image: linear-gradient(90deg,transparent,#000); opacity: .7; filter: none; pointer-events: none;
+}
+.app-shell .dash-hero-stat { background: #002b244d; border-color: #ffffff30; border-radius: 16px }
+.monthly-comparison { grid-column: 1/-1; display: grid; gap: 5px }
+.monthly-comparison span { height: 5px; border-radius: 8px; background: #9ffad8; transform-origin: left }
+.monthly-comparison span + span { background: #ffc9c3 }
+@media (hover:hover) {
+  .app-shell :is(.ai-suggestion-card,.btn:not(:disabled)):hover { transform: translateY(-2px); box-shadow: var(--lift) }
+  .app-shell :is(.list-item,.tx-row,.dash-tx-row):hover { background-color: var(--wash) }
+}
+@media (max-width:900px) {
+  .studio-find { display: none }
+  .app-shell .topbar { gap: 6px; margin-bottom: 16px; justify-content: space-between }
+  .app-shell .bottom-nav { box-shadow: 0 -6px 26px #0038290d; border-color: var(--line) }
+  .app-shell .bottom-nav a.active { background: var(--primary-container); border-radius: 15px }
+  .app-shell .field :is(input,select,textarea) { font-size: 16px }
+  .app-shell .icon-btn { min-width: 44px; min-height: 44px }
+  .studio-menu { margin: auto auto 0; width: 100%; max-width: none; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+}
+@media (max-width:520px) {
+  .app-shell { --curve: 17px }
+  .app-shell .page-header > .row { width: 100%; flex-wrap: wrap }
+  .app-shell .page-header > .row > .btn { flex: 1 1 auto }
+  .app-shell .page-subtitle { font-size: 14px }
+  .app-shell .topbar-actions { gap: 2px }
+  .app-shell .dash-hero-stat { min-width: 0 }
+  .app-shell .bottom-nav a { min-width: 0; flex: 1; padding-inline: 0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app-shell :is(.dash-hero-glow,.sv-hero-glow,.bz-hero-glow,.ab-hero-glow,.gd-hero-glow,.sm-hero-glow) { animation: tide 14s ease-in-out infinite alternate }
+  .monthly-comparison span { animation: measure .7s var(--ease) }
+  .studio-menu[open], dialog.modal-overlay[open] .modal { animation: arrive .28s cubic-bezier(.2,.75,.25,1) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-shell *, .app-shell *::before, .app-shell *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
+}
+@keyframes tide { to { transform: translate3d(-6%,3%,0) rotate(-8deg) } }
+@keyframes measure { from { transform: scaleX(0) } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px) } }
+/* Lisibilité des comptes, de l’assistant et des états de service */
+.app-shell .profile-name { white-space: normal; overflow-wrap: anywhere }
+.app-shell .profile-elite { letter-spacing: .08em; font-size: 12px; text-transform: uppercase }
+.app-shell .ai-empty-icon { background: var(--primary); color: var(--on-primary) }
+.app-shell :is(.tm-hero,.sy-hero:not(.is-warning,.is-pending),.sub-current:not(.is-paid)) {
+  background: linear-gradient(115deg,#063629,#006b51); color: #fff; border-radius: var(--curve);
+}
+.app-shell :is(.tm-hero-glow,.sy-hero-glow,.sub-current-glow) { opacity: .32 }
+.app-shell .topbar .sync-badge { white-space: nowrap }
+.app-shell .studio-list .nav-item.active { color: var(--on-primary-container) }
+@media (max-width: 420px) {
+  .app-shell .mobile-brand { min-width: 0 }
+  .app-shell .topbar-actions .badge-warning { font-size: 0; gap: 0; padding: 6px }
+  .app-shell .topbar-actions .badge-warning svg { width: 16px; height: 16px }
+  .app-shell .page-title { overflow-wrap: anywhere }
+}
+
+/* La question reste lisible pendant la rédaction, même après un changement de largeur. */
+.app-shell .ai-input-row {
+  padding: 8px 8px 8px 16px;
+  border-radius: 22px;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--outline-variant));
+}
+.app-shell .ai-input-row:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+.app-shell .ai-input-row textarea.ai-input {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: clamp(68px, 32dvh, 236px);
+  padding: 10px 4px 10px 0;
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--on-surface);
+  caret-color: var(--primary);
+  scrollbar-color: var(--outline) transparent;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.app-shell .ai-input::placeholder { opacity: 1 }
+.app-shell .ai-input-row .ai-send { width: 44px; height: 44px; border-radius: 16px }

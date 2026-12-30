@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useData } from '@/context/DataProvider';
+import { syncPrivacy } from '@/lib/webPrivacy';
 import { getSettings, saveSettings, setCategoryBudget } from '@/lib/settings';
 import { storage } from '@/lib/storage';
 import type { Debt, Note, SavingsGoal, Transaction } from '@/lib/types';
@@ -145,6 +146,7 @@ export function useIntelActions() {
 
   const execute = useCallback(
     async ({ action, payload, confirmed, allowDirectSimpleAction, idempotencyKey }: ExecuteOptions): Promise<ExecuteResult> => {
+      if (!(await syncPrivacy())) return { status: 'error', message: 'Impossible de vérifier les autorisations.' };
       const settings = getSettings();
       const permissions = {
         simple: settings.intelSimpleActionsEnabled === true,

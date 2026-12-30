@@ -1,9 +1,9 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { authApi, authenticatedFetch, TOKEN_KEYS } from '@/lib/api';
-import { storage } from '@/lib/storage';
-import { clearCollections, syncService } from '@/lib/sync';
+import { authApi, authenticatedFetch, expiresSoon, refreshAccessToken, sessionRequest, TOKEN_KEYS, type AuthPayload } from '@/lib/api';
+import { storage, createUuid } from '@/lib/storage';
+import { clearCollections, syncService, loadQueue } from '@/lib/sync';
 import type { AppUser } from '@/lib/types';
 
 interface AuthResult {
@@ -18,9 +18,9 @@ interface AuthContextValue {
   isGuest: boolean;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
-  login: (email: string, password: string) => Promise<AuthResult>;
+  login: (email: string, password: string, remember?: boolean) => Promise<AuthResult>;
   register: (name: string, email: string, password: string, telephone: string, referralCode?: string) => Promise<AuthResult>;
-  logout: () => Promise<void>;
+  logout: (all?: boolean) => Promise<void>;
   enterGuestMode: () => void;
   completeOAuth: (token: string, refreshToken: string) => Promise<boolean>;
   updateProfile: (payload: Partial<AppUser>) => Promise<AuthResult>;
@@ -33,9 +33,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const saveSession = (token: string, refreshToken: string, user: AppUser) => {
+const assertOwner = (email: string) => {
+  const previous = storage.getJSON<AppUser | null>(TOKEN_KEYS.USER, null);
+  if (!previous || previous.email?.toLowerCase() === email.trim().toLowerCase()) return;
+  if (loadQueue().some(item => !item.syncedAt)) throw new Error('Reconnectez le compte précédent pour synchroniser les modifications en attente.');
+};
+
+const saveSession = (token: string, remember: boolean, user: AppUser) => {
+  const previous = storage.getJSON<AppUser | null>(TOKEN_KEYS.USER, null);
+  if (previous && (previous._id || previous.id || previous.email) !== (user._id || user.id || user.email)) {
+    if (loadQueue().some(item => !item.syncedAt)) throw new Error('Synchronisez le compte précédent avant de changer de compte.');
+    clearCollections();
+    for (const key of Object.keys(localStorage)) if (key.startsWith('trivida_')) localStorage.removeItem(key);
+  }
+  storage.remove('expired');
+  storage.remove(TOKEN_KEYS.REFRESH);
+  storage.set('remember', String(remember));
+  storage.set('session_id', createUuid());
+  sessionStorage.setItem('trivida_validated', storage.get('session_id') || '');
   storage.set(TOKEN_KEYS.ACCESS, token);
-  storage.set(TOKEN_KEYS.REFRESH, refreshToken);
+
   storage.setJSON(TOKEN_KEYS.USER, user);
 };
 
@@ -52,8 +69,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
+    const expire = () => {
+      setUser(null);
+      setIsGuest(false);
+      setSessionExpired(true);
+      setLoading(false);
+      if (window.location.pathname !== '/login') window.location.replace('/login');
+    };
+    const changed = (e: StorageEvent) => {
+      if (e.key === 'trivida_session_id' || (e.key === 'trivida_access_token' && !e.newValue)) window.location.reload();
+    };
+    const maintain = () => {
+      const current = storage.get(TOKEN_KEYS.ACCESS);
+      if (current && navigator.onLine && expiresSoon(current)) void refreshAccessToken(current);
+    };
+    const timer = setInterval(maintain, 30000);
+    window.addEventListener('storage', changed);
+    window.addEventListener('focus', maintain);
+    window.addEventListener('trivida-expired', expire);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('focus', maintain);
+      window.removeEventListener('trivida-expired', expire);
+    };
+  }, []);
+
+  useEffect(() => {
     const token = storage.get(TOKEN_KEYS.ACCESS);
     const savedUser = storage.getJSON<AppUser | null>(TOKEN_KEYS.USER, null);
+    const verify = !!token && !!savedUser && (
+      (storage.get('remember') === 'false' && sessionStorage.getItem('trivida_validated') !== storage.get('session_id')) ||
+      !!storage.get(TOKEN_KEYS.REFRESH)
+    );
+    if (verify && (navigator.onLine || storage.get('remember') === 'false')) {
+      void refreshAccessToken(token).then(ok => {
+        if (ok) {
+          sessionStorage.setItem('trivida_validated', storage.get('session_id') || '');
+          setUser(savedUser);
+        }
+        else if (storage.get(TOKEN_KEYS.ACCESS)) setSessionExpired(true);
+        setLoading(false);
+      });
+      return;
+    }
     if (token && savedUser) setUser(savedUser);
     setIsGuest(storage.get('guest_mode') === 'true');
     setLoading(false);
@@ -63,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authApi
         .profile()
         .then((fresh) => {
-          if (fresh) {
+          if (fresh && storage.get(TOKEN_KEYS.ACCESS)) {
             const merged = { ...savedUser, ...fresh };
             storage.setJSON(TOKEN_KEYS.USER, merged);
             setUser(merged);
@@ -75,8 +134,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const afterAuth = useCallback((token: string, refreshToken: string, nextUser: AppUser, email: string) => {
-    saveSession(token, refreshToken, nextUser);
+  const afterAuth = useCallback((token: string, remember: boolean, nextUser: AppUser, email: string) => {
+    saveSession(token, remember, nextUser);
     storage.remove('guest_mode');
     storage.set('last_email', email);
     setUser(nextUser);
@@ -87,11 +146,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<AuthResult> => {
+    async (email: string, password: string, remember = false): Promise<AuthResult> => {
       try {
-        const data = await authApi.login(email.trim(), password);
+        assertOwner(email);
+        const data = await authApi.login(email.trim(), password, remember);
         if (!data?.token) return { success: false, error: 'Réponse invalide du serveur' };
-        afterAuth(data.token, data.refreshToken, data.user, data.user?.email || email);
+        afterAuth(data.token, data.remember, data.user, data.user?.email || email);
         return { success: true };
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Erreur de connexion' };
@@ -103,9 +163,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = useCallback(
     async (name: string, email: string, password: string, telephone: string, referralCode?: string): Promise<AuthResult> => {
       try {
+        assertOwner(email);
         const data = await authApi.register(name.trim(), email.trim(), password, telephone.trim());
         if (!data?.token) return { success: false, error: "Réponse invalide du serveur" };
-        afterAuth(data.token, data.refreshToken, data.user, data.user?.email || email);
+        afterAuth(data.token, data.remember, data.user, data.user?.email || email);
         // Code de parrainage optionnel : validé après la création du compte (route /referral/validate).
         if (referralCode?.trim()) {
           authenticatedFetch('/referral/validate', {
@@ -123,59 +184,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const completeOAuth = useCallback(async (token: string, refreshToken: string): Promise<boolean> => {
     if (!token) return false;
-    storage.set(TOKEN_KEYS.ACCESS, token);
-    if (refreshToken) storage.set(TOKEN_KEYS.REFRESH, refreshToken);
     try {
-      const fresh = await authApi.profile();
-      if (fresh) {
-        storage.setJSON(TOKEN_KEYS.USER, fresh);
-        setUser(fresh);
-        setIsGuest(false);
-        storage.remove('guest_mode');
-        void syncService.sync();
+      const result = await sessionRequest<AuthPayload>('migrate', { refreshToken });
+      const profile = await fetch((await import('@/lib/api')).API_BASE_URL + '/auth/profile', {
+        headers: { Authorization: 'Bearer ' + result.token },
+      });
+      const fresh = (await profile.json()).data;
+      if (profile.ok && fresh) {
+        afterAuth(result.token, result.remember, fresh, fresh.email);
         return true;
       }
-    } catch {
-      /* session invalide */
+    } catch { /* Le compte local reste intact si le retour externe échoue. */ }
+    clearSession();
+    setUser(null);
+    return false;
+  }, [afterAuth]);
+
+  const logout = useCallback(async (all = false) => {
+    if (storage.get(TOKEN_KEYS.ACCESS)) {
+      await syncService.sync().catch(() => false);
+      if (!storage.get(TOKEN_KEYS.ACCESS)) return;
+      if (loadQueue().some(item => !item.syncedAt) && !window.confirm('Des modifications restent à synchroniser. Les abandonner et se déconnecter ?')) return;
+      await authApi.logout(all);
     }
     clearSession();
     clearCollections();
-    setUser(null);
-    return false;
-  }, []);
-
-  const logout = useCallback(async () => {
-    try {
-      if (storage.get(TOKEN_KEYS.ACCESS)) {
-        await syncService.sync().catch(() => false);
-        await authApi.logout();
-      }
-    } finally {
-      clearSession();
-      clearCollections();
-      // Purge complète du navigateur.
-      if (typeof window !== 'undefined') {
-        try { window.sessionStorage.clear(); } catch { /* ignore */ }
-        try {
-          for (let i = window.localStorage.length - 1; i >= 0; i--) {
-            const key = window.localStorage.key(i);
-            if (key && key.startsWith('trivida_')) window.localStorage.removeItem(key);
-          }
-        } catch { /* ignore */ }
-        if ('caches' in window) {
-          caches.keys().then((keys) => keys.forEach((key) => caches.delete(key))).catch(() => {});
+    // Purge complète du navigateur.
+    if (typeof window !== 'undefined') {
+      try { window.sessionStorage.clear(); } catch { /* ignore */ }
+      try {
+        for (let i = window.localStorage.length - 1; i >= 0; i--) {
+          const key = window.localStorage.key(i);
+          if (key && key.startsWith('trivida_')) window.localStorage.removeItem(key);
         }
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
-        }
+      } catch { /* ignore */ }
+      if ('caches' in window) {
+        caches.keys().then((keys) => keys.forEach((key) => caches.delete(key))).catch(() => {});
       }
-      setUser(null);
-      setIsGuest(false);
-      if (typeof window !== 'undefined') window.location.replace('/login');
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+      }
     }
+    setUser(null);
+    setIsGuest(false);
+    if (typeof window !== 'undefined') window.location.replace('/login');
   }, []);
 
   const enterGuestMode = useCallback(() => {
+    if (storage.get(TOKEN_KEYS.USER)) return;
     storage.set('guest_mode', 'true');
     setIsGuest(true);
   }, []);

@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthProvider';
 import { senepayApi } from '@/lib/api';
 import { Badge, PageHeader } from '@/components/ui';
 
-import { PLANS, type PlanId } from '@/lib/subscriptionPlans';
+import { displayPlan, PLANS, type PlanId } from '@/lib/subscriptionPlans';
 
 type BillingMode = 'monthly' | 'annual';
 
@@ -22,19 +22,6 @@ function formatAmount(value: number) {
     currency: 'XAF',
     maximumFractionDigits: 0,
   }).format(value);
-}
-
-function displayPlan(user?: {
-  plan?: string;
-  premiumPlan?: string;
-  isPremium?: boolean;
-  premiumUntil?: string | null;
-} | null) {
-  const raw = user?.premiumPlan || user?.plan;
-  if (raw === 'premium') return 'Premium';
-  if (raw === 'business') return 'Business';
-  if (raw === 'free' || raw === 'basic' || raw === 'starter' || !raw) return 'Gratuit';
-  return raw;
 }
 
 export default function SubscriptionPage() {

@@ -86,7 +86,7 @@ export function Footer() {
           <a href={home + '#fonctionnalites'}>Simulations</a>
           <a href={home + '#intel'}>Trivida Intel</a>
           <a href={home + '#business'}>Trivida Business</a>
-          <Link href="/pricing" id={home ? undefined : 'tarifs'}>
+          <Link href="/pricing">
             Offres et tarifs
           </Link>
         </div>
@@ -117,6 +117,10 @@ export function Footer() {
   );
 }
 
+function homeTarget(url: string) {
+  return url === '/pricing' ? '#tarifs' : url === '/contact' ? '#contact' : url;
+}
+
 export function Navigation() {
   const path = usePathname();
   const away = path !== '/';
@@ -127,7 +131,7 @@ export function Navigation() {
   useEffect(() => {
     if (away) return;
     const sections = links.flatMap(([, url]) =>
-      url.startsWith('#') ? [document.getElementById(url.slice(1))] : []
+      homeTarget(url).startsWith('#') ? [document.getElementById(homeTarget(url).slice(1))] : []
     );
     const update = () =>
       highlight(
@@ -191,13 +195,13 @@ export function Navigation() {
         {links.map(([label, url, Icon]) => (
           <a
             key={url}
-            href={away && url.startsWith('#') ? '/' + url : url}
+            href={away ? (url.startsWith('#') ? '/' + url : url) : homeTarget(url)}
             aria-current={
               away
                 ? url === path
                   ? 'page'
                   : undefined
-                : active === url
+                : active === homeTarget(url)
                 ? 'location'
                 : undefined
             }

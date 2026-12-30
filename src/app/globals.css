@@ -4469,6 +4469,59 @@ div.settings-row { cursor: default; }
   border: 1px solid rgba(111, 224, 188, 0.14);
 }
 
+.sv-free-card.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-color: color-mix(in srgb, var(--sv-income) 28%, var(--outline-variant));
+}
+
+.sv-free-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sv-free-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 13px;
+  color: var(--sv-income);
+  background: color-mix(in srgb, var(--sv-income) 12%, transparent);
+}
+
+.sv-free-main > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sv-free-main strong {
+  color: var(--on-surface);
+  font-size: 14px;
+}
+
+.sv-free-main span:not(.sv-free-icon) {
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.sv-free-amount {
+  color: var(--sv-income);
+  font-size: clamp(16px, 2vw, 20px);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .sv-hero-glow {
   position: absolute;
   inset: 0;
@@ -5061,6 +5114,16 @@ div.settings-row { cursor: default; }
 
   .sv-hero.card {
     padding: 20px 18px;
+  }
+
+  .sv-free-card.card {
+    padding: 14px;
+  }
+
+  .sv-free-amount {
+    width: 100%;
+    padding-left: 52px;
+    text-align: left;
   }
 
   .sv-hero-stats {

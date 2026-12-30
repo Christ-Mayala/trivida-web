@@ -10,6 +10,7 @@ import {
   subscribeInstallState,
 } from '@/components/InstallPrompt';
 import {
+  MessageCircle, Phone, Mail,
   ArrowRight,
   ArrowDown,
   ArrowDownLeft,
@@ -35,6 +36,8 @@ import {
   X,
 } from 'lucide-react';
 import s from './landing.module.css';
+import Portraits from './Portraits';
+import OfferCards from './pricing/OfferCards';
 import {Brand,Footer,Navigation,useVisibleMotion} from './PublicLayout';
 import { Personal, Business, Breakdown } from './Showcase';
 
@@ -229,6 +232,8 @@ const scenarios = [
   ],
 ] as const;
 const money = (n: number) => n.toLocaleString('fr-FR') + ' XAF';
+const playStore = 'https://play.google.com/store/apps/details?id=com.christ_mayala.trivida';
+
 function Demo() {
   const [i, set] = useState(0);
   const [amount, change] = useState<number>(280000);
@@ -352,6 +357,31 @@ function Demo() {
             <small>{money(project ? limit : 0)}</small>
             <small>{money(project ? 800000 : total)}</small>
           </div>
+          {i === 2 && (
+            <div className={s.expenses}>
+              <button disabled={!diff} onClick={() => change(limit)}>
+                {diff ? 'Encaisser le solde de ' + money(diff) : 'Facture intégralement réglée'}
+              </button>
+            </div>
+          )}
+          {i === 0 && (
+            <div className={s.expenses}>
+              <strong>Ajoutez une dépense fictive</strong>
+              <div>
+                {[['Transport', 5000], ['Courses', 15000], ['Loyer', 80000]].map(([item, cost]) => (
+                  <button key={item} disabled={Number(cost) > diff} onClick={() => change(amount + Number(cost))}>
+                    <Plus size={14} /> {item} · {money(Number(cost))}
+                  </button>
+                ))}
+              </div>
+              <p role="status">
+                <Sparkles size={16} /> <b>Exemple de conseil Intel</b>
+                <span>{diff === 0 ? 'Votre budget est épuisé. Réinitialisez la simulation pour essayer une autre répartition.'
+                  : diff < 20000 ? 'Il reste ' + money(diff) + '. Gardez cette somme pour les dépenses indispensables.'
+                  : 'En réservant 20 % du solde pour les imprévus, vous pouvez encore dépenser ' + money(diff * 0.8) + '.'}</span>
+              </p>
+            </div>
+          )}
           <p key={desc}>{desc}</p>
           <small>Simulation · Données fictives</small>
         </div>
@@ -530,6 +560,12 @@ function Devices() {
             </div>
           </li>
         </ul>
+        <div className={s.download}>
+          <a href={playStore} target="_blank" rel="noopener noreferrer">
+            <Smartphone size={21} /> Installer sur Android <ArrowUpRight size={17} />
+          </a>
+          <a href={playStore} target="_blank" rel="noopener noreferrer">100+ téléchargements sur Google Play</a>
+        </div>
         {ready ? (
           <button className={s.primary} onClick={() => void promptAppInstall()}>
             <Download /> Installer Trivida
@@ -555,6 +591,7 @@ export default function Landing() {
   const { loading, isAuthenticated, user, isGuest } = useAuth();
   const router = useRouter();
   const hero = useVisibleMotion<HTMLDivElement>();
+  const contact = useVisibleMotion<HTMLElement>();
   const closing = useVisibleMotion<HTMLDivElement>();
 
   const redirect = isAuthenticated || !!user || isGuest;
@@ -610,7 +647,32 @@ export default function Landing() {
         <Demo />
         <Intel />
         <Business />
+        <section className={s.story} aria-labelledby="story-heading">
+          <div className={s.portrait}>
+            <img src="/boutique-trivida.webp" loading="lazy" width="1536" height="1024"
+              alt="Une commerçante consulte son téléphone dans sa boutique de textiles." />
+            <span>Exemple fictif · Brazzaville</span>
+          </div>
+          <div>
+            <span className={s.kicker}><BriefcaseBusiness size={18} /> Trivida au quotidien</span>
+            <h2 id="story-heading">Une commande, <em>deux paiements.</em></h2>
+            <p>Une cliente verse 75 000 XAF pour une commande de tissus de 200 000 XAF. À la fermeture de la boutique, combien reste-t-il à encaisser ?</p>
+            <div className={s.receipt}>
+              <span>Acompte reçu <b>75 000 XAF</b></span>
+              <div aria-hidden="true" />
+              <span>À encaisser <b>125 000 XAF</b></span>
+            </div>
+            <a className={s.primary} href="#facture" onClick={() => document.getElementById('facture')?.click()}>Simuler le second paiement <ArrowRight size={18} /></a>
+          </div>
+        </section>
         <Devices />
+        <Portraits />
+        <section className={[s.row, s.offersPreview].join(' ')} id="tarifs" aria-labelledby="offers-title">
+          <span className={s.kicker}><Wallet size={18} /> Tarifs</span>
+          <h2 id="offers-title">Une formule <em>à votre rythme.</em></h2>
+          <OfferCards preview />
+          <Link className={s.primary} href="/pricing">Comparer les offres <ArrowRight size={19} /></Link>
+        </section>
         <section className={s.faq} id="faq">
           <span className={s.kicker}>
             <CircleHelp size={18} /> Centre d’aide
@@ -630,6 +692,7 @@ export default function Landing() {
                 partage, les montants sont présentés par tranches. Vous
                 choisissez les chiffres exacts que vous écrivez dans le chat.
               </p>
+              <p>CyberFusion Group édite Trivida et assure l’assistance. Une question sur vos données ? <Link href="/contact">Écrivez à notre équipe <ArrowUpRight size={16} /></Link></p>
               <Link href="/privacy">
                 Politique de confidentialité <ArrowUpRight size={18} />
               </Link>
@@ -676,6 +739,35 @@ export default function Landing() {
                   </p>
                 </details>
               ))}
+            </div>
+          </div>
+        </section>
+        <section ref={contact} className={s.supportPreview} id="contact" aria-labelledby="contact-title">
+          <svg className={s.signal} viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true">
+            {[0, 1].map(layer => (
+              <g key={layer} transform={layer ? 'translate(1440 400) rotate(180)' : undefined}>
+                <g className={s.current}>
+                  {Array.from({length: 25}, (_, i) => (
+                    <path key={i} d={`M-160 ${115+i*10} C210 ${550-i*7} 510 ${220+i*11} 820 ${365+i*3} S1300 ${530-i*13} 1610 ${145+i*12}`} />
+                  ))}
+                  <path className={s.pulse} pathLength="1" d="M-160 235 C210 466 510 352 820 401 S1300 374 1610 289" />
+                </g>
+              </g>
+            ))}
+          </svg>
+          <div className={s.row}>
+            <div>
+              <span className={s.kicker}><MessageCircle size={18} /> Contact</span>
+              <h2 id="contact-title">Une question <em>pour l’équipe ?</em></h2>
+              <p>Besoin d’aide avec votre compte ou votre abonnement ?</p>
+            </div>
+            <div>
+              <div className={s.channels}>
+                <span><MessageCircle size={18} /> WhatsApp</span>
+                <span><Phone size={18} /> Téléphone</span>
+                <span><Mail size={18} /> E-mail</span>
+              </div>
+              <Link className={s.primary} href="/contact">Nous contacter <ArrowRight size={19} /></Link>
             </div>
           </div>
         </section>

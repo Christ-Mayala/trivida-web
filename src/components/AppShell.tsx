@@ -29,6 +29,7 @@ import {
   Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Menu,
   X as CloseIcon,
 } from 'lucide-react';
@@ -51,38 +52,43 @@ const MAIN_TABS: { href: string; label: string; icon: NavIcon }[] = [
 
 const SIDEBAR_SECTIONS: { title: string; items: { href: string; label: string; icon: NavIcon }[] }[] = [
   {
-    title: 'Principal',
+    title: 'Mon espace',
     items: [
       { href: '/dashboard', label: 'Accueil', icon: Home },
-      { href: '/ai', label: 'Assistant', icon: Sparkles },
       { href: '/transactions', label: 'Transactions', icon: BarChart3 },
+      { href: '/savings', label: 'Épargne', icon: Target },
+      { href: '/budget', label: 'Mon budget', icon: Scale },
+      { href: '/debts', label: 'Dettes', icon: HandCoins },
+      { href: '/recurring', label: 'Flux récurrents', icon: Repeat },
+    ],
+  },
+  {
+    title: 'Activité professionnelle',
+    items: [
       { href: '/business', label: 'Business', icon: Briefcase },
       { href: '/business/team', label: 'Équipe Business', icon: Users },
-      { href: '/savings', label: 'Épargne', icon: Target },
-      { href: '/debts', label: 'Dettes', icon: HandCoins },
+      { href: '/customers', label: 'Clients', icon: Users },
+      { href: '/invoices', label: 'Factures', icon: FileText },
     ],
   },
   {
-    title: 'Gestion',
+    title: 'Outils',
     items: [
-      { href: '/invoices', label: 'Factures', icon: FileText },
-      { href: '/customers', label: 'Clients', icon: Users },
-      { href: '/recurring', label: 'Flux récurrents', icon: Repeat },
+      { href: '/ai', label: 'Assistant', icon: Sparkles },
       { href: '/reports', label: 'Rapports', icon: FileBarChart },
-      { href: '/notes', label: 'Notes & rappels', icon: StickyNote },
-      { href: '/budget', label: 'Mon budget', icon: Scale },
-      { href: '/calculator', label: 'Calculatrice', icon: Calculator },
       { href: '/forecast', label: 'Prévision', icon: CalendarClock },
       { href: '/simulators', label: 'Simulateurs', icon: Calculator },
-      { href: '/guide', label: 'Guide complet', icon: Compass },
+      { href: '/calculator', label: 'Calculatrice', icon: Calculator },
+      { href: '/notes', label: 'Notes & rappels', icon: StickyNote },
     ],
   },
   {
-    title: 'Compte',
+    title: 'Compte et aide',
     items: [
+      { href: '/settings', label: 'Profil & réglages', icon: Settings },
       { href: '/sync', label: 'Synchronisation', icon: RefreshCw },
       { href: '/subscription', label: 'Abonnement', icon: CreditCard },
-      { href: '/settings', label: 'Profil & réglages', icon: Settings },
+      { href: '/guide', label: 'Guide complet', icon: Compass },
       { href: '/about', label: 'À propos', icon: Info },
     ],
   },
@@ -105,11 +111,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [online, setOnline] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
+  const menu = React.useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     setCollapsed(storage.get('sidebar_collapsed') === 'true');
   }, []);
+
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const matches = SIDEBAR_SECTIONS.map(section => ({
+    ...section,
+    items: section.items.filter(item => normalize(item.label).includes(normalize(query.trim()))),
+  })).filter(section => section.items.length);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open], .modal-overlay')) {
+        event.preventDefault();
+        setMobileMenuOpen(true);
+      }
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+
+  useEffect(() => {
+    const dialog = menu.current;
+    if (mobileMenuOpen) {
+      dialog?.showModal();
+      if (window.matchMedia('(min-width: 901px)').matches) dialog?.querySelector('input')?.focus();
+    } else {
+      dialog?.close();
+      setQuery('');
+    }
+  }, [mobileMenuOpen]);
 
   // Ferme le menu mobile à chaque changement de page (navigation, bouton retour…).
   useEffect(() => {
@@ -153,7 +189,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     await logout();
-    router.replace('/login');
   };
 
   return (
@@ -210,8 +245,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <img src="/trivida-logo.png" alt="Logo Trivida" className="mobile-brand-logo" />
             <span>Trivida</span>
           </Link>
+          <button className="studio-find" onClick={() => setMobileMenuOpen(true)} aria-haspopup="dialog">
+            <Search size={17} /> Rechercher une page <kbd>Ctrl K</kbd>
+          </button>
           <div className="small muted topbar-greeting" style={{ flex: 1, minWidth: 0 }}>
-            {isGuest ? 'Mode invité · données locales' : user?.name ? `Bonjour, ${user.name}` : ''}
+            {isGuest ? 'Mode invité · données locales' : <Link href="/settings">{user?.name}</Link>}
           </div>
           <div className="row topbar-actions">
             {!online && (
@@ -224,9 +262,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <RefreshCw size={12} />
                 {syncState.syncing
                   ? 'Synchro…'
-                  : syncState.pending > 0
-                    ? `${syncState.pending} en attente`
-                    : 'À jour'}
+                  : syncState.error || syncState.rejected > 0
+                    ? 'À vérifier'
+                    : !online
+                      ? 'En pause'
+                      : syncState.pending > 0
+                        ? `${syncState.pending} en attente`
+                        : 'À jour'}
               </Link>
             )}
             <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="Changer de thème">
@@ -239,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             className="icon-btn mobile-menu-btn"
-            aria-label="Ouvrir le menu"
+            aria-label="Ouvrir le menu" aria-haspopup="dialog" aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(true)}
           >
             <Menu size={18} />
@@ -250,9 +292,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <InstallPrompt variant="mobile" />
 
-      {mobileMenuOpen && (
-        <div className="mobile-menu-overlay" onClick={() => setMobileMenuOpen(false)}>
-          <nav className="mobile-menu" aria-label="Menu mobile" onClick={(e) => e.stopPropagation()}>
+      <dialog className="studio-menu" ref={menu} aria-label="Navigation rapide"
+        onCancel={() => setMobileMenuOpen(false)}
+        onClick={e => { if (e.target === menu.current) setMobileMenuOpen(false); }}>
+          <nav className="studio-list" aria-label="Pages" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-menu-head">
               <Link href="/dashboard" className="brand" onClick={() => setMobileMenuOpen(false)}>
                 <img src="/trivida-logo.png" alt="Logo Trivida" className="brand-logo" />
@@ -262,7 +305,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <CloseIcon size={18} />
               </button>
             </div>
-            {SIDEBAR_SECTIONS.map((section) => (
+            <input type="search" value={query} aria-label="Rechercher une page" placeholder="Rechercher une page…"
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && matches.length) {
+                  setMobileMenuOpen(false);
+                  router.push(matches[0].items[0].href);
+                }
+              }} />
+            {!matches.length && <p role="status">Aucune page trouvée.</p>}
+            {matches.map((section) => (
               <React.Fragment key={section.title}>
                 <div className="nav-section">{section.title}</div>
                 {section.items.map((item) => {
@@ -289,8 +341,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="nav-label">Se déconnecter</span>
             </button>
           </nav>
-        </div>
-      )}
+      </dialog>
 
       <nav className="bottom-nav" aria-label="Navigation mobile">
         {MAIN_TABS.map((tab) => {

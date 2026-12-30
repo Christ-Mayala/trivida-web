@@ -22,7 +22,7 @@ interface ApiEnvelope<T> {
 
 export interface AuthPayload {
   token: string;
-  refreshToken: string;
+  remember: boolean;
   user: AppUser;
 }
 
@@ -60,32 +60,54 @@ export async function publicRequest<T>(path: string, options: RequestInit = {}):
   return body.data as T;
 }
 
-/** Renouvelle le jeton d'accès avec le refresh token (mutex simple pour éviter les appels concurrents). */
-let refreshPromise: Promise<boolean> | null = null;
+export async function sessionRequest<T>(action: string, fields: Record<string, unknown> = {}): Promise<T> {
+  const token = storage.get(TOKEN_KEYS.ACCESS);
+  const response = await fetch('/api/session', {
+    method: 'POST', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Trivida-Session': '1',
+      ...(token && ['sessions', 'revoke'].includes(action) ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify({ ...fields, action }),
+  });
+  return (await parse<T>(response)).data as T;
+}
 
-export async function refreshAccessToken(): Promise<boolean> {
+export function expiresSoon(token: string) {
+  try {
+    const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return claims.exp * 1000 <= Date.now() + 60000;
+  } catch { return false; }
+}
+
+export function expireSession(token: string) {
+  if (token !== storage.get(TOKEN_KEYS.ACCESS)) return;
+  storage.remove(TOKEN_KEYS.REFRESH);
+  storage.remove(TOKEN_KEYS.ACCESS);
+  storage.set('expired', 'true');
+  window.dispatchEvent(new Event('trivida-expired'));
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+export async function refreshAccessToken(expected = storage.get(TOKEN_KEYS.ACCESS)): Promise<boolean> {
+  if (!expected) return false;
   if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
-    const refreshToken = storage.get(TOKEN_KEYS.REFRESH);
-    if (!refreshToken) return false;
+  const renew = async () => {
+    const current = storage.get(TOKEN_KEYS.ACCESS);
+    if (current !== expected) return !!current;
+    const legacy = storage.get(TOKEN_KEYS.REFRESH);
     try {
-      const data = await publicRequest<{ token: string; refreshToken: string }>('/auth/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!data?.token) return false;
+      const data = await sessionRequest<AuthPayload>(legacy ? 'migrate' : 'refresh', legacy ? { refreshToken: legacy } : {});
+      if (!data.token || storage.get(TOKEN_KEYS.ACCESS) !== expected) return false;
+      storage.remove(TOKEN_KEYS.REFRESH);
       storage.set(TOKEN_KEYS.ACCESS, data.token);
-      if (data.refreshToken) storage.set(TOKEN_KEYS.REFRESH, data.refreshToken);
       return true;
-    } catch {
+    } catch (error) {
+      // Une panne réseau, une limite de débit ou une indisponibilité ne ferment pas la session.
+      if (error instanceof ApiError && error.status === 401) expireSession(expected);
       return false;
     }
-  })();
-  try {
-    return await refreshPromise;
-  } finally {
-    refreshPromise = null;
-  }
+  };
+  refreshPromise = (async () => navigator.locks ? await navigator.locks.request('trivida-refresh', renew) : renew())();
+  try { return await refreshPromise; } finally { refreshPromise = null; }
 }
 
 /** Requête authentifiée avec renouvellement automatique sur 401. */
@@ -104,12 +126,16 @@ export async function authenticatedFetch(
       },
     });
 
-  let response = await make(storage.get(TOKEN_KEYS.ACCESS));
-  if (response.status === 401) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      response = await make(storage.get(TOKEN_KEYS.ACCESS));
-    }
+  const first = storage.get(TOKEN_KEYS.ACCESS);
+  const owner = storage.get('session_id');
+  const proactive = first && expiresSoon(first);
+  if (proactive) await refreshAccessToken(first);
+  const token = storage.get(TOKEN_KEYS.ACCESS);
+  if (first && (!token || owner !== storage.get('session_id'))) throw new ApiError('Session modifiée', 401);
+  let response = await make(token);
+  if (token && response.status === 401 && !proactive && await refreshAccessToken(token)) {
+    if (owner !== storage.get('session_id')) throw new ApiError('Session modifiée', 401);
+    response = await make(storage.get(TOKEN_KEYS.ACCESS));
   }
   return response;
 }
@@ -120,17 +146,21 @@ export async function authenticatedJson<T>(path: string, options: RequestInit = 
   return body.data as T;
 }
 
+// Le contrôle des tentatives reste sur l’adresse du client, comme sur mobile.
+// Seul le premier jeton transitoire passe en mémoire, puis il est immédiatement remplacé.
+async function startSession(action: 'login' | 'register', input: Record<string, string>, remember = false) {
+  const initial = await publicRequest<{ user: AppUser; refreshToken: string }>('/auth/' + action, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+  const data = await sessionRequest<AuthPayload>('migrate', { refreshToken: initial.refreshToken, remember });
+  return { ...data, user: initial.user };
+}
+
 export const authApi = {
-  login: (email: string, password: string) =>
-    publicRequest<AuthPayload>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+  login: (email: string, password: string, remember = false) =>
+    startSession('login', { email, password }, remember),
   register: (name: string, email: string, password: string, telephone: string) =>
-    publicRequest<AuthPayload>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, password, telephone }),
-    }),
+    startSession('register', { name, email, password, telephone }),
   profile: () => authenticatedJson<AppUser>('/auth/profile'),
   updateProfile: (payload: Partial<AppUser>) =>
     authenticatedJson<AppUser>('/auth/profile', {
@@ -142,8 +172,13 @@ export const authApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  logout: () =>
-    authenticatedFetch('/auth/logout', { method: 'POST' }).catch(() => null),
+  logout: async (all = false) => {
+    try { await sessionRequest('revoke', { all }); }
+    catch (error) {
+      if (all) throw error;
+      await sessionRequest('clear').catch(() => null);
+    }
+  },
   deleteAccount: () => authenticatedJson<unknown>('/auth/account', { method: 'DELETE' }),
   /** Route serveur Google (`GET /api/auth/google`), désactivée sur dryApi (voir rapport). */
   googleAuthUrl: (redirectUri: string) => {
