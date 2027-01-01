@@ -1,7 +1,7 @@
 'use client';
 
 import { API_BASE_URL, TOKEN_KEYS, syncApi, type SyncPullChange } from './api';
-import { storage } from './storage';
+import { getOrCreateDeviceId, storage } from './storage';
 import type { EntityName, EntityMap } from './types';
 
 export type Collections = { [K in EntityName]: EntityMap[K][] };
@@ -324,6 +324,7 @@ export class SyncService {
     try {
       const queue = loadQueue();
       const waiting = queue.filter((q) => !q.syncedAt && !q.deadAt && q.retries < MAX_RETRIES);
+      const deviceId = getOrCreateDeviceId();
       let sentPendingIds = new Set<string>();
       while (waiting.length > 0) {
         if(epoch!==sessionEpoch) return false;
@@ -336,7 +337,7 @@ export class SyncService {
             entity: q.entity,
             localId: q.localId,
             operation: q.operation,
-            payload: normalizeLegacy(q.entity, q.payload),
+            payload: { ...normalizeLegacy(q.entity, q.payload), deviceId },
           })),batchId
         );
         if(batchId && (response?.batchId!==batchId || response?.results?.length!==pending.length || response.errors?.length)) throw Error('Confirmation du lot absente.');

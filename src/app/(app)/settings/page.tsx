@@ -578,15 +578,15 @@ export default function SettingsPage() {
         <div className="settings-section-title">IA</div>
         <Card data-testid="ai-section">
           {row(<ChartColumn size={18} />, 'Requêtes IA aujourd’hui',
-            apiKey ? 'Illimité — clé personnelle active' : '5 requêtes IA gratuites par jour, réinitialisées à minuit')}
+            apiKey ? 'Illimité — clé personnelle active' : '3 requêtes IA gratuites par jour, réinitialisées à minuit')}
           <div className="divider" />
           <div data-testid="ai-key-row">
             {row(<KeyRound size={18} />, 'Clé API FreeLLM personnelle',
-              apiKey ? '••••••••••••••••  (active)' : 'Non configurée — 5 req/jour par défaut',
+              apiKey ? '••••••••••••••••  (active)' : 'Non configurée — 3 req/jour par défaut',
               <ChevronRight size={18} className="muted" />, () => { setKeyDraft(apiKey); setShowKey(false); setError(''); setModal('ai_key'); })}
           </div>
           <div className="settings-info-box">
-            <p>Sans clé personnelle : vous avez <strong>5 requêtes IA gratuites par jour</strong>, réinitialisées à minuit.</p>
+            <p>Sans clé personnelle : vous avez <strong>3 requêtes IA gratuites par jour</strong>, réinitialisées à minuit.</p>
             <p>Pour des requêtes illimitées, ajoutez votre propre clé FreeLLM. Contactez-nous dans À propos pour être guidé. La clé suit votre compte et reste chiffrée côté serveur.</p>
           </div>
         </Card>

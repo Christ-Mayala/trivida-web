@@ -55,6 +55,15 @@ test('Aucun acquittement implicite ou attribué au mauvais lot',async()=>{
   assert.ok(!loadQueue()[0].syncedAt);
  }
 });
+test('Chaque push reçoit l’identifiant persistant de cet appareil',async()=>{
+ const service=fixture();
+ storage.set('device_id','device-test-web');
+ saveQueue([{id:'q',entity:'transaction',localId:'9',payload:{amount:1200},operation:'INSERT',retries:0}]);
+ let sent;
+ api.push=async ops=>{sent=ops;return {results:ops,errors:[]};};
+ assert.equal(await service.sync(),true);
+ assert.equal(sent[0].payload.deviceId,'device-test-web');
+});
 test('Les écritures différées ne rejoignent pas la session suivante',async()=>{
  const service=fixture();
  api.pull=async()=>{clearCollections();return {changes:[{entity:'transaction',operation:'INSERT',data:{localId:1}}]}};

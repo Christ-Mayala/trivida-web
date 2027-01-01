@@ -562,8 +562,16 @@ function correctionIntent(text, records) {
   }};
 }
 // Routage commun Intel. Le modèle propose, seuls les écrans de confirmation écrivent.
-const intentPrompt = '[IntelIntentV1] Décide selon le sens du dernier message et le contexte. Discussion, conseil, consultation, simulation : réponds naturellement, sans prétendre agir ni inventer de données, taxes ou calculs. Pour un achat réellement effectué ou un revenu encaissé non encore saisi, renvoie uniquement JSON {"intent":"depense","label":"extrait exact du motif","price":"extrait numérique exact"} ou intent revenu. Jamais pour une hypothèse, une négation ou une question de conseil. Si ambigu, pose une question brève. Ne donne pas de tutoriel pour une demande de saisie. Ne confirme jamais une écriture.';
+const intentPrompt = '[IntelIntentV1] Décide selon le sens du dernier message et le contexte. Discussion, conseil, consultation, simulation : réponds naturellement, sans prétendre agir ni inventer de données, taxes ou calculs. Pour un achat réellement effectué ou un revenu encaissé non encore saisi, renvoie uniquement JSON {"intent":"depense","label":"extrait exact du motif","price":"extrait numérique exact"} ou intent revenu. Jamais pour une hypothèse, une négation ou une question de conseil. Si le prix manque, si la destination est incertaine ou si un prix peut être unitaire ou total, demande la précision sans JSON. Si ambigu, pose une question brève. Ne donne pas de tutoriel pour une demande de saisie. Ne confirme jamais une écriture.';
+// Une demande de saisie sans prix reste en conversation jusqu'à la réponse.
+function missingPurchase(text){
+  if(text.length>300 || /\d|\?|\b(?:si|exemple|demain|annule|budget|objectif|dette|revenu|transfert|rappel|epargne|sans|et|ou)\b/.test(clean(text))) return null;
+  const item=text.trim().replace(/[.!]+$/,'').match(/^(?:enregistre|ajoute|cr[ée]e|saisis) (?:une d[ée]pense pour |l['’]achat (?:de |du )|le paiement (?:de |du )|(?=.+ dans mes transactions))(.+?)(?: dans mes transactions)?(?:[,;] (?:je n['’]ai pas encore le montant|le prix exact m['’][ée]chappe.*|j['’]ai oubli[ée] combien j['’]ai donn[ée]))?$/i);
+  if(!item || !/^[a-zÀ-ÿ][a-zÀ-ÿ '’-]{1,49}$/i.test(item[1]) || /\b(pas|ne|pour|si|mille|cent|francs?|aucun)\b/.test(clean(item[1]))) return null;
+  return item[1];
+}
 function routeTurn(text){
+  if(missingPurchase(text)) return "open";
   const q=clean(text);
   if(/\b(si|simule|simuler|simulation|supposons|imagine|projection|hypothese|prevision)\b/.test(q)) return 'simulation';
   if(/\b(conseille|conseil|devrais|comment|pourquoi|astuces?|aide moi a comprendre)\b/.test(q)) return 'advice';
@@ -577,6 +585,8 @@ function routeTurn(text){
   return 'open';
 }
 function conversationRows(text){
+  const missing=missingPurchase(text);
+  if(missing) return [newRow(missing,"",relativeDay(text))];
   if(text.length>3000 || routeTurn(text)!=='open' || caution(text.replace(/(\d+\s*mille|\d+k)\s+balles?\b/gi,'$1 F'))) return null;
   let raw=natural(text.replace(/(\d+)\s+mille\b/gi,(_,n)=>String(Number(n)*1000)).replace(/^j['’]ai (pris|acheté|payé) /i,'J’ai achter ')).replace(/[.!]+$/,'').replace(/^(?:aujourd'hui|hier)[ ,]+/i,'')
     .replace(/\s+(?:aujourd'hui|hier)$/i,'').replace(/\bballes?\b/gi,'F');
