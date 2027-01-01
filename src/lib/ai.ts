@@ -33,6 +33,8 @@ export interface ChatThread {
   title: string;
   messages: ChatMessage[];
   date: string;
+  remoteCopy?: boolean;
+  deletedRemoteCopy?: boolean;
 }
 
 const THREADS_KEY = 'chat_threads'; // préfixé trivida_ → trivida_chat_threads, clé du mobile
@@ -493,7 +495,7 @@ export async function requestChatReply(history: ChatMessage[], summary: FinanceS
   const settings = getSettings() as { country?: string };
   const country = getVatCountry(settings.country);
   const currency = currencyFor(country);
-  const system = buildSystemPrompt(summary, currency, country);
+  const system = buildSystemPrompt(summary, currency, country) + '\n' + (await import('./intelBatch.mjs')).intentPrompt;
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: system }];
   // Aucune réponse antérieure ne repart après un retrait du consentement.
   const since = Number(storage.get('history_since') || Date.now());
@@ -507,6 +509,17 @@ export async function requestChatReply(history: ChatMessage[], summary: FinanceS
     });
   });
 
+  return requestIntelMessages(messages);
+}
+
+export function extractPurchases(prompt: string, text: string) {
+  return requestIntelMessages([
+    { role: 'system', content: prompt },
+    { role: 'user', content: redactSensitiveInfo(text) },
+  ]);
+}
+
+async function requestIntelMessages(messages: { role: string; content: string }[]): Promise<string> {
   let response: Response;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
@@ -608,7 +621,9 @@ export const saveLocalThreads = (threads: ChatThread[]) => storage.setJSON(THREA
 
 /** GET /ai/conversations puis fusion avec l'historique local (comme le mobile). */
 export async function hydrateThreads(isAuthenticated: boolean): Promise<ChatThread[]> {
-  const local = loadLocalThreads();
+  const session = storage.get('session_id');
+  let complete = false;
+  let local = loadLocalThreads().filter(t => t.messages.length > 0);
   let remote: ChatThread[] = [];
   if (isAuthenticated) {
     try {
@@ -616,15 +631,21 @@ export async function hydrateThreads(isAuthenticated: boolean): Promise<ChatThre
       if (response.ok) {
         const payload = await response.json();
         const rows = Array.isArray(payload?.data?.conversations) ? payload.data.conversations : [];
-        remote = rows.map((t: any) => ({ ...t, id: String(t.id), messages: Array.isArray(t.messages) ? t.messages : [] }));
+        complete = Array.isArray(payload?.data?.conversations) && rows.length < 100;
+        remote = rows.map((t: any) => ({ ...t, remoteCopy: true, id: String(t.id), messages: Array.isArray(t.messages) ? t.messages : [] }));
       }
     } catch {
       /* historique du compte indisponible : l'historique local reste utilisable */
     }
   }
+  // Une réponse tardive ne doit jamais alimenter le compte suivant.
+  if (session !== storage.get('session_id')) return [];
+  // Seule une liste complète permet de déduire la suppression sur un autre appareil.
+  if (complete) local = local.filter(t => !t.remoteCopy || remote.some(r => r.id === t.id));
+  if (complete) { const ids = new Set(remote.map(r => r.id)); local = local.map(t => !ids.has(t.id) ? { ...t, deletedRemoteCopy: true } : t); }
   const merged = new Map<string, ChatThread>();
   [...remote, ...local].forEach((thread) => {
-    if (thread?.id == null || !Array.isArray(thread.messages)) return;
+    if (thread?.deletedRemoteCopy || thread?.id == null || !Array.isArray(thread.messages) || !thread.messages.length) return;
     const normalized = { ...thread, id: String(thread.id) };
     const existing = merged.get(normalized.id);
     if (!existing || new Date(normalized.date || 0).getTime() >= new Date(existing.date || 0).getTime()) {
@@ -635,7 +656,7 @@ export async function hydrateThreads(isAuthenticated: boolean): Promise<ChatThre
   saveLocalThreads(sorted);
   if (isAuthenticated) {
     const remoteIds = new Set(remote.map((t) => t.id));
-    local.filter((t) => !remoteIds.has(t.id)).forEach((thread) => {
+    local.filter((t) => !t.remoteCopy && !remoteIds.has(t.id)).forEach((thread) => {
       authenticatedFetch('/ai/conversations', { method: 'PUT', body: JSON.stringify(thread), silent: true } as RequestInit & { silent?: boolean }).catch(() => {});
     });
   }
@@ -643,7 +664,7 @@ export async function hydrateThreads(isAuthenticated: boolean): Promise<ChatThre
 }
 
 export function pushThreadRemote(thread: ChatThread | null) {
-  if (!thread) return;
+  if (!thread?.messages.length) return;
   authenticatedFetch('/ai/conversations', { method: 'PUT', body: JSON.stringify(thread), silent: true } as RequestInit & { silent?: boolean }).catch(() => {});
 }
 

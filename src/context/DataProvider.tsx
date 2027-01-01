@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { inspect, type DraftRow } from '@/lib/intelBatch.mjs';
 import { createId } from '@/lib/storage';
 import {
   Collections,
@@ -14,6 +15,7 @@ import type { Debt, EntityMap, EntityName, SavingsGoal, Transaction } from '@/li
 interface DataContextValue {
   collections: Collections;
   ready: boolean;
+  commitBatch: (request: { rows: DraftRow[]; acceptDuplicates: boolean } | { undo: Transaction[] }) => Transaction[];
   add: <K extends EntityName>(entity: K, data: Omit<EntityMap[K], 'id'> & { id?: string }) => EntityMap[K];
   update: <K extends EntityName>(entity: K, id: string, patch: Partial<EntityMap[K]>) => void;
   remove: (entity: EntityName, id: string) => void;
@@ -232,7 +234,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const add = useCallback<DataContextValue['add']>(
     (entity, data) => {
       const now = Date.now();
-      const record = { ...data, id: data.id || createId(), createdAt: (data as { createdAt?: number }).createdAt ?? now } as EntityMap[typeof entity];
+      const record = { ...data, ...(entity === 'intel_note' ? { clientUpdatedAt: now } : {}), id: data.id || createId(), createdAt: (data as { createdAt?: number }).createdAt ?? now } as EntityMap[typeof entity];
       const current = loadCollections();
       const next = { ...current, [entity]: [record, ...current[entity]] } as Collections;
       persist(next);
@@ -246,7 +248,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     (entity, id, patch) => {
       const current = loadCollections();
       const list = (current[entity] as unknown as Record<string, unknown>[]).map((item) =>
-        String(item.id) === String(id) ? { ...item, ...patch, updatedAt: Date.now() } : item,
+        String(item.id) === String(id) ? { ...item, ...patch, ...(entity === 'intel_note' ? { clientUpdatedAt: Date.now() } : {}), updatedAt: Date.now() } : item,
       );
       let next = { ...current, [entity]: list } as Collections;
       const updated = list.find((item) => String(item.id) === String(id));
@@ -293,9 +295,60 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [persist],
   );
 
+  const commitBatch = useCallback<DataContextValue['commitBatch']>((request) => {
+    const current = loadCollections();
+    const debts: Debt[] = [];
+    const goals = new Map<string,SavingsGoal>();
+    function adjustGoal(t:Omit<Transaction,'id'>,direction:number) {
+      if(t.moduleType!=='savings') return;
+      const id=String(t.linkedId);
+      const goal=goals.get(id) || current.savings_goal.find(g=>String(g.id)===id);
+      if(!goal || goal.status==='archived' || t.description!=='Objectif · '+goal.name ||
+         Number(goal.currentAmount)+direction*t.amount<0) throw Error('Vérifie le versement et son objectif.');
+      goals.set(id,{...goal,currentAmount:Number(goal.currentAmount)+direction*t.amount,updatedAt:Date.now()});
+    }
+    const updatedGoals=()=>current.savings_goal.map(g=>goals.get(String(g.id)) || g);
+    if ('undo' in request) {
+      const fields = (t: Transaction) => JSON.stringify([t.type,t.category,Number(t.amount),Number(t.date),t.description,t.linkedId,t.moduleType,Number(t.isBusiness || 0)]);
+      const ids = new Set(request.undo.map(t => t.id));
+      for (const row of request.undo) {
+        adjustGoal(row,-1);
+        const found = current.transaction.find(t => t.id === row.id);
+        if (!found || fields(found) !== fields(row)) throw Error('Une opération a changé. Annulation groupée interrompue.');
+        if (row.moduleType === 'debt') {
+          const debt = current.debt.find(d => d.id === row.linkedId);
+          const related = current.transaction.some(t => t.moduleType === 'debt' && t.linkedId === row.linkedId && t.id !== row.id);
+          if (!debt || related || debt.status !== 'pending' || debt.amount !== row.amount || debt.initialAmount !== row.amount ||
+              debt.contactName !== row.description || debt.type !== (row.type === 'loan_in' ? 'i_owe' : 'owe_me') ||
+              debt.dueDate || debt.notes || debt.contactPhone) throw Error('Une dette a changé. Annulation interrompue.');
+          debts.push(debt);
+        }
+      }
+      const next = {...current,savings_goal:updatedGoals(), debt:current.debt.filter(d => !debts.some(saved => saved.id === d.id)), transaction:current.transaction.filter(t => !ids.has(t.id))};
+      syncService.commitTransactions(next,request.undo,'DELETE',debts,[...goals.values()]);
+      setCollections(next);
+      return request.undo;
+    }
+    const check = inspect(request.rows,current.transaction);
+    if (!check.valid || (check.warnings.length && !request.acceptDuplicates)) throw Error('Vérifie les lignes et les doublons avant de confirmer.');
+    const records: Transaction[] = check.transactions.map(t => {
+      adjustGoal(t,1);
+      const tx = {...t,id:createId(),createdAt:Date.now()};
+      if (t.moduleType !== 'debt') return tx;
+      const debt: Debt = {id:createId(),contactName:t.description || '',amount:t.amount,initialAmount:t.amount,
+        status:'pending',type:t.type === 'loan_in' ? 'i_owe' : 'owe_me',createdAt:t.date};
+      debts.push(debt);
+      return {...tx,linkedId:debt.id};
+    });
+    const next = {...current,savings_goal:updatedGoals(),debt:[...debts,...current.debt],transaction:[...records,...current.transaction]};
+    syncService.commitTransactions(next,records,'INSERT',debts,[...goals.values()]);
+    setCollections(next);
+    return records;
+  }, []);
+
   const value = useMemo<DataContextValue>(
-    () => ({ collections, ready, add, update, remove }),
-    [collections, ready, add, update, remove],
+    () => ({ collections, ready, add, update, remove, commitBatch }),
+    [collections, ready, add, update, remove, commitBatch],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

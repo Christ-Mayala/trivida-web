@@ -1,5 +1,9 @@
 'use client';
 
+import IntelImport from '@/components/IntelImport';
+import IntelMic from '@/components/IntelMic';
+import IntelBatchReview from '@/components/IntelBatchReview';
+import { correctionIntent, followUp, protectedChat, purchaseContext, isPurchaseRetry, draftTurn, draftQuestion, conversationRows, monthAnswer, readModelTurn, routeTurn, natural, paymentRow, caution, resolveGoals, extractList, wantsList, type DraftRow } from '@/lib/intelBatch.mjs';
 import { syncPrivacy } from '@/lib/webPrivacy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -44,6 +48,7 @@ import {
   loadLocalThreads,
   pushThreadRemote,
   requestChatReply,
+  extractPurchases,
   saveLocalThreads,
   type ChatMessage,
   type ChatThread,
@@ -164,18 +169,20 @@ export default function AiPage() {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string>('');
+  const [dictating,setDictating]=useState(false);
+  const [privateTurns,setPrivateTurns]=useState([] as {text:string;isBot:boolean}[]);
+  const [listMode,setListMode]=useState('standard');
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [contextEnabled, setContextEnabled] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ intent: Extract<IntelIntent, { status: 'action' }>; userText: string; messageId: string; askOnce: boolean; currency: string } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ chat?:boolean; hint?:string; privateDraft?:boolean; intent: Extract<IntelIntent, { status: 'action' }>; userText: string; messageId: string; askOnce: boolean; currency: string; session:string|null; thread:string } | null>(null);
   const [banner, setBanner] = useState('');
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const sendingRef = useRef(false);
-  const loadedRef = useRef(false);
-  const { execute } = useIntelActions();
+  const { execute, latestBatch, undoIntent } = useIntelActions();
 
   // Les anciens navigateurs ne savent pas adapter une zone de texte à son contenu.
   React.useLayoutEffect(() => {
@@ -221,11 +228,10 @@ export default function AiPage() {
 
   // Chargement initial : historique local + distant (GET /ai/conversations)
   useEffect(() => {
-    if (isGuest || loadedRef.current) return;
-    loadedRef.current = true;
+    if (isGuest || !isAuthenticated) return;
     let active = true;
     (async () => {
-      const local = loadLocalThreads();
+      const local = loadLocalThreads().filter(t => t.messages.length > 0);
       if (!active) return;
       if (local.length) {
         setThreads(local);
@@ -236,12 +242,20 @@ export default function AiPage() {
         const fresh: ChatThread = { id, title: 'Nouveau Chat', messages: [], date: new Date().toISOString() };
         setThreads([fresh]);
         setCurrentThreadId(id);
-        saveLocalThreads([fresh]);
+        // Le fil vide reste provisoire tant que le compte se recharge.
       }
       const merged = await hydrateThreads(isAuthenticated);
-      if (!active || !merged.length) return;
+      if (!active) return;
+      if (!merged.length) {
+        if (local.length) {
+          setThreads([]);
+          setMessages([]);
+          setCurrentThreadId(String(Date.now()));
+        }
+        return;
+      }
       setThreads(merged);
-      const current = merged.find((t) => t.id === currentThreadId) || merged[0];
+      const current = merged.find(t => t.messages.length > 0) || merged[0];
       setCurrentThreadId(current.id);
       setMessages(current.messages as StoredMessage[]);
     })();
@@ -267,40 +281,72 @@ export default function AiPage() {
   const persistThread = useCallback(
     (turnMessages: StoredMessage[], userText: string) => {
       const now = new Date().toISOString();
-      let updated: ChatThread | null = null;
-      setThreads((prev) => {
-        const index = prev.findIndex((t) => String(t.id) === String(currentThreadId));
-        if (index >= 0) {
-          const old = prev[index];
-          updated = {
-            ...old,
-            messages: turnMessages,
-            date: now,
-            title: old.title === 'Nouveau Chat' ? `${userText.substring(0, 30)}...` : old.title,
-          };
-          const next = prev.map((item, i) => (i === index ? updated! : item));
-          saveLocalThreads(next);
-          return next;
-        }
-        updated = { id: currentThreadId, title: `${userText.substring(0, 30)}...`, messages: turnMessages, date: now };
-        const next = [updated, ...prev];
-        saveLocalThreads(next);
-        return next;
-      });
+      // Construire la version à envoyer avant la mise à jour React, qui peut être différée.
+      const previous = threads.find(t => t.id === currentThreadId);
+      const updated: ChatThread = {
+        id: currentThreadId, date: now, messages: turnMessages,
+        title: previous?.title && previous.title !== 'Nouveau Chat'
+          ? previous.title : userText.substring(0, 30) + '...',
+      };
+      const next = [updated, ...threads.filter(t => t.id !== currentThreadId)];
+      saveLocalThreads(next);
+      setThreads(next);
       if (isAuthenticated) pushThreadRemote(updated);
     },
-    [currentThreadId, isAuthenticated],
+    [currentThreadId, isAuthenticated, threads],
   );
 
-  const handleSend = async (overrideText?: string) => {
-    const userText = (overrideText ?? inputText).trim();
-    if (!userText || sendingRef.current || isGuest || pendingAction) return;
+  const handleSend = async (overrideText?: string, imported?:DraftRow[]) => {
+    let userText = (overrideText ?? inputText).trim();
+    if (dictating || !userText || sendingRef.current || isGuest || !ready) return;
+    if(listMode==='protected' && !pendingAction) {
+      const turns=[...privateTurns,{text:userText,isBot:false}];
+      setSending(true); sendingRef.current=true;setInputText('');setBanner('');
+      try{
+        const response=await protectedChat(turns,extractPurchases);
+        setPrivateTurns([...turns,{text:response,isBot:true}].slice(-8));
+      }catch{setBanner('Précise la question sans coordonnées ou réessaie plus tard.');setInputText(userText);}
+      finally{sendingRef.current=false;setSending(false);}
+      return;
+    }
+    if(pendingAction){
+      if(!pendingAction.chat) return;
+      if(pendingAction.thread!==currentThreadId || pendingAction.session!==storage.get('session_id')){setPendingAction(null);return;}
+      const next=draftTurn(pendingAction.intent.payload?.rows as DraftRow[],userText,collections.transaction,pendingAction.currency);
+      setInputText('');
+      if(next.cancel){if(!pendingAction.privateDraft)setMessages(messages.slice(0,-1));setPendingAction(null);return;}
+      setPendingAction({...pendingAction,chat:!next.review,hint:next.error,intent:{...pendingAction.intent,payload:{rows:next.rows}}});
+      return;
+    }
+    const readOnly=['read','simulation','advice','discussion'].includes(routeTurn(userText));
+    if(!readOnly && !imported && !userText.includes('?') && /momo|mobile money|airtel money|orange money|m-pesa/i.test(userText)){
+      try {
+        const payment=paymentRow(userText);
+        if(!payment) throw Error('Indique le motif et le montant payé.');
+        imported=[payment];
+        userText='Justificatif · motif à préciser';
+      } catch(e){setBanner(e instanceof Error?e.message:'Paiement à préciser');return;}
+    }
+    if(!imported && !readOnly && listMode!=='local' && isPurchaseRetry(userText)){
+      const source=purchaseContext(userText,messages);
+      if(!source){setBanner('Quels achats veux-tu enregistrer ? Précise leurs montants.');return;}
+      userText=source;
+    }
+    const prepared=imported?null:conversationRows(userText);
+    const purchases=!readOnly && (prepared || wantsList(natural(userText)) || wantsList(userText));
+    if (!readOnly && !prepared && caution(userText)) { setBanner(caution(userText)); return; }
     sendingRef.current = true;
     setSending(true);
     setBanner('');
     const userMessage: StoredMessage = { id: String(Date.now()), text: userText, isBot: false };
+    const session = storage.get('session_id');
+    const privateDraft=!!imported || listMode==='local';
+    if(privateDraft && !imported && (!purchases || followUp(userText))){
+      setBanner('Indique les achats avec leurs prix ou sélectionne le chat standard pour poser une question.');
+      sendingRef.current=false;setSending(false);return;
+    }
     const turn = [...messages, userMessage];
-    setMessages(turn);
+    if(!privateDraft) setMessages(turn);
     setInputText('');
 
     let botText: string;
@@ -316,8 +362,34 @@ export default function AiPage() {
     const settings = getSettings();
     const currency = storage.get('currency') || 'XAF';
     const monthly = monthlyScenario(userText, currency);
-    const intent = isIntelWriteRequest(userText) ? parseIntelIntent(userText, collections) : null;
-    if (monthly && ready) {
+    const follow = readOnly?null:followUp(userText);
+    const intent: IntelIntent | null = follow === 'correct' ? correctionIntent(userText,latestBatch(currentThreadId))
+      : follow === 'undo' ? undoIntent(currentThreadId,/liste|saisie/i.test(userText))
+      : !readOnly && isIntelWriteRequest(userText) ? parseIntelIntent(userText, collections) : null;
+    if (imported || (ready && !follow && purchases)) {
+      try {
+        if (userText.length > 3000 || /\b(objectifs?|dettes?|budgets?|rappels?)\b|rembours|prêt(?![ée])|échéance/i.test(userText)) {
+          throw Error('Sépare les achats en listes de 40 opérations maximum, sans demande de budget, de dette, de rappel ou d’objectif.');
+        }
+        const rows = resolveGoals(imported || prepared || await extractList(userText,currency,listMode,extractPurchases),collections.savings_goal);
+        if (rows.length > 40) throw Error('Divise le récit en listes de 40 opérations au maximum.');
+        setPendingAction({
+          chat:!imported && rows.some(r=>!r.amount||!r.description||r.unresolved),privateDraft,intent:{status:'action',category:'sensitive',action:'create_transaction_batch',payload:{rows}},
+          userText, messageId:userMessage.id, currency, session, thread:currentThreadId, askOnce:settings.intelSensitiveActionsEnabled !== true,
+        });
+        sendingRef.current=false;
+        setSending(false);
+        return;
+      } catch (error) {
+        botText = error instanceof Error && /^(Sépare|Divise|Précise)/.test(error.message) ? error.message :
+          'Je n’ai pas pu préparer cette liste. Essaie « Riz 15000, taxi 1500 ». Rien n’a été enregistré.';
+        if(privateDraft) {setBanner(botText);setInputText(imported?'':userText);sendingRef.current=false;setSending(false);return;}
+        isError=true;
+        setInputText(userText);
+      }
+    } else if (readOnly && monthAnswer(userText,collections.transaction,currency)) {
+      botText=monthAnswer(userText,collections.transaction,currency)!;
+    } else if (monthly && ready) {
       const goals = settings.aiFinancialContextEnabled === true ? collections.savings_goal : [];
       botText = projectSavings(userText, monthly, goals, currency);
     } else if (intent && intent.status !== 'not_action') {
@@ -339,7 +411,7 @@ export default function AiPage() {
         isError = executed.isError;
       } else {
         setPendingAction({
-          intent, userText, messageId: userMessage.id, currency,
+          intent, userText, messageId: userMessage.id, currency, session, thread:currentThreadId,
           askOnce: intent.category === 'sensitive' && settings.intelSensitiveActionsEnabled !== true,
         });
         sendingRef.current = false;
@@ -352,7 +424,13 @@ export default function AiPage() {
     } else {
       try {
         const summary = buildFinanceSummary(collections);
-        botText = await requestChatReply(turn, summary);
+        const proposal=readModelTurn(userText,await requestChatReply(turn, summary));
+        if(proposal.rows){
+          setPendingAction({chat:false,privateDraft:false,intent:{status:'action',category:'sensitive',action:'create_transaction_batch',payload:{rows:proposal.rows}},
+            userText,messageId:userMessage.id,currency,session,thread:currentThreadId,askOnce:settings.intelSensitiveActionsEnabled!==true});
+          sendingRef.current=false;setSending(false);return;
+        }
+        botText=proposal.answer;
       } catch (error) {
         botText = errorToUserMessage(error);
         isError = true;
@@ -368,8 +446,13 @@ export default function AiPage() {
     inputRef.current?.focus();
   };
 
-  const confirmPendingAction = async () => {
+  const confirmPendingAction = async (selection?: {rows:DraftRow[]; currency:string; acceptDuplicates:boolean}) => {
     if (!pendingAction || sendingRef.current) return;
+    if (pendingAction.session !== storage.get('session_id') || pendingAction.thread !== currentThreadId) {
+      setBanner('La session ou la conversation a changé. Renvoie ta demande.');
+      setPendingAction(null);
+      return;
+    }
     const { intent, userText, messageId, askOnce } = pendingAction;
     const idempotencyKey = `ai-${currentThreadId}-${messageId}`;
     setPendingAction(null);
@@ -377,7 +460,7 @@ export default function AiPage() {
     setSending(true);
     const result = await execute({
       action: intent.action,
-      payload: intent.payload || {},
+      payload: selection || intent.payload || {},
       confirmed: true,
       allowDirectSimpleAction: false,
       idempotencyKey,
@@ -390,6 +473,7 @@ export default function AiPage() {
       isBot: true,
       isError: executed.isError,
     };
+    if(pendingAction.privateDraft) {setBanner(executed.text);sendingRef.current=false;setSending(false);return;}
     const next = [...messages, botMessage];
     setMessages(next);
     persistThread(next, userText);
@@ -400,6 +484,12 @@ export default function AiPage() {
   const cancelPendingAction = () => {
     if (!pendingAction || sendingRef.current) return;
     const { userText } = pendingAction;
+    if (pendingAction.intent.action === 'create_transaction_batch') {
+      setInputText(userText.startsWith('Justificatif ·')?'':userText);
+      if(!pendingAction.privateDraft) setMessages(messages.slice(0,-1));
+      setPendingAction(null);
+      return;
+    }
     setPendingAction(null);
     const botMessage: StoredMessage = {
       id: String(Date.now() + 1),
@@ -435,7 +525,7 @@ export default function AiPage() {
     const next = threads.filter((t) => t.id !== threadId);
     setThreads(next);
     saveLocalThreads(next);
-    if (isAuthenticated) deleteThreadRemote(threadId);
+    if (isAuthenticated) void deleteThreadRemote(threadId);
     if (currentThreadId === threadId) {
       if (next.length) {
         setCurrentThreadId(next[0].id);
@@ -446,7 +536,7 @@ export default function AiPage() {
         setThreads([fresh]);
         setCurrentThreadId(id);
         setMessages([]);
-        saveLocalThreads([fresh]);
+        // Le fil vide reste provisoire tant que le compte se recharge.
       }
     }
   };
@@ -466,7 +556,8 @@ export default function AiPage() {
   const isEmpty = messages.length === 0;
   const contextNoticeVisible = !isGuest && !contextEnabled;
 
-  const isBusy = sending || Boolean(pendingAction);
+  useEffect(()=>{setPrivateTurns([]);setPendingAction(old=>old && old.thread!==currentThreadId ? null : old);},[currentThreadId]);
+  const isBusy = dictating || sending || Boolean(pendingAction && !pendingAction.chat);
 
   if (isGuest) {
     return (
@@ -598,6 +689,28 @@ export default function AiPage() {
 
       <div className="ai-composer">
         <div className="ai-composer-inner">
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:13,padding:'5px 10px'}}>
+            <select disabled={isBusy||!!pendingAction} aria-label="Confidentialité" value={listMode} onChange={e=>{
+              if(e.target.value!=='exact'||window.confirm('Autoriser l’envoi du récit complet avec les prix au modèle pour les listes complexes ?'))setListMode(e.target.value);
+            }}>
+              <option value="protected">Chat protégé</option>
+              <option value="local">Listes · Local sans IA distante</option>
+              <option value="standard">Listes · Standard</option>
+              <option value="exact">Listes · Prix exacts</option>
+            </select>
+            <IntelImport local={listMode==='local'||listMode==='protected'} warn={setBanner} disabled={listMode==='protected'||isBusy||!!pendingAction||isGuest||!!inputText||!ready} open={rows=>void handleSend('Justificatif · vérifie les articles et la date',rows)}/>
+          </div>
+          {listMode==='protected' && <div style={{maxHeight:200,overflow:'auto',padding:8}} role="status">
+            <strong>Questions masquées · sans action ni sauvegarde</strong>
+            {privateTurns.slice(-2).map((t,i)=><p key={i} style={{whiteSpace:'pre-line'}}>{t.text}</p>)}
+          </div>}
+          {pendingAction?.chat && pendingAction.thread===currentThreadId && <div role="status" style={{padding:10}}>
+            <strong>{pendingAction.hint||draftQuestion(pendingAction.intent.payload?.rows as DraftRow[])}</strong>
+            <div style={{maxHeight:60,overflow:'auto'}}>{(pendingAction.intent.payload?.rows as DraftRow[]).map(r=>r.description+' '+(r.amount||'?')).join(' · ')}</div>
+            <button className="btn btn-outline" onClick={cancelPendingAction}>Abandonner</button>
+            <button className="btn" onClick={()=>setPendingAction({...pendingAction,chat:false})}>Vérifier les lignes</button>
+          </div>}
+          {dictating && <div role="status" style={{fontSize:13,padding:6}}>Je t’écoute… Clique sur le carré pour terminer.</div>}
           <form
             className="ai-input-row"
             onSubmit={(e) => {
@@ -605,11 +718,12 @@ export default function AiPage() {
               void handleSend();
             }}
           >
+            {listMode!=='local' && listMode!=='protected' && <IntelMic key={currentThreadId} disabled={isBusy} warn={setBanner} value={inputText} update={setInputText} onListening={setDictating}/> }
             <textarea
               ref={inputRef}
               className="ai-input"
               rows={1}
-              placeholder="Écris ta question…"
+              placeholder="Question ou achats, par exemple riz 15000, taxi 1500…"
               value={inputText}
               aria-label="Message à envoyer à l’assistant"
               onChange={(e) => setInputText(e.target.value)}
@@ -634,11 +748,11 @@ export default function AiPage() {
           <p className="ai-footnote">
             <ShieldCheck size={12} aria-hidden="true" />
             <span>
-              {contextEnabled
-                ? 'Résumé financier partagé avec l’assistant'
+              {listMode==='protected'?'Seul le texte filtré est envoyé.':listMode==='local'?'Listes sans envoi à l’IA. Les opérations confirmées sont synchronisées.':listMode==='exact'?'Récit exact autorisé pour cette session.':contextEnabled
+                ? 'Résumé partagé. Les messages du chat peuvent être transmis.'
                 : contextNoticeVisible
-                  ? 'Résumé financier non partagé'
-                  : 'Données protégées'}
+                  ? 'Résumé privé. Les messages du chat peuvent être transmis.'
+                  : 'Les messages du chat peuvent être transmis.'}
             </span>
             <span className="ai-footnote-dot" aria-hidden="true">·</span>
             <Link href="/settings">Confidentialité</Link>
@@ -649,8 +763,12 @@ export default function AiPage() {
         </div>
       </div>
 
-      <Modal open={Boolean(pendingAction)} onClose={cancelPendingAction} title="Confirmer l’action Intel">
-        {pendingAction && (
+      <Modal open={Boolean(pendingAction && !pendingAction.chat)} onClose={cancelPendingAction} title={pendingAction?.intent.action === 'create_transaction_batch' ? 'Vérifie tes opérations' : 'Confirmer l’action Intel'}>
+        {pendingAction?.intent.action === 'create_transaction_batch' ? (
+          <IntelBatchReview resume={rows=>setPendingAction({...pendingAction,chat:true,hint:undefined,intent:{...pendingAction.intent,payload:{rows}}})} initial={pendingAction.intent.payload?.rows as DraftRow[]} text={pendingAction.userText}
+            history={collections.transaction} currency={pendingAction.currency} askOnce={pendingAction.askOnce}
+            cancel={cancelPendingAction} confirm={selection=>void confirmPendingAction(selection)}/>
+        ) : pendingAction && (
           <>
             <p style={{ whiteSpace: 'pre-wrap' }}>
               {describeIntelAction(pendingAction.intent.action, pendingAction.intent.payload || {}, pendingAction.currency)}

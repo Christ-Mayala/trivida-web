@@ -8,6 +8,7 @@ export type Collections = { [K in EntityName]: EntityMap[K][] };
 export type SyncOperation = 'INSERT' | 'UPDATE' | 'DELETE';
 
 export interface QueuedOp {
+  batchId?:string; batchSize?:number;
   id: string;
   entity: EntityName;
   localId: string;
@@ -48,7 +49,7 @@ export const FIELD_MAPPING: Record<EntityName, { fields: string[]; excludeFields
     excludeFields: ['_id', 'userId', 'deleted', 'deletedAt', 'updatedAt', '__v'],
   },
   savings_goal: {
-    fields: ['id', 'name', 'targetAmount', 'currentAmount', 'targetDate', 'createdAt'],
+    fields: ['id', 'name', 'targetAmount', 'currentAmount', 'targetDate', 'createdAt', 'status'],
     excludeFields: ['_id', 'userId', 'deleted', 'deletedAt', 'updatedAt', '__v'],
   },
   invoice: {
@@ -107,8 +108,17 @@ export const EMPTY_COLLECTIONS: Collections = {
   intel_note: [],
 };
 
-export const loadCollections = (): Collections =>
-  ({ ...EMPTY_COLLECTIONS, ...storage.getJSON<Partial<Collections>>(COLLECTIONS_KEY, {}) }) as Collections;
+// Les premières versions web utilisaient le libellé français dans les données.
+function normalizeLegacy(entity: EntityName, data: Record<string, unknown>) {
+  if (entity === 'intel_note' && data.kind === 'rappel') return { ...data, kind: 'reminder' };
+  return data;
+}
+
+export const loadCollections = (): Collections => {
+  const data = { ...EMPTY_COLLECTIONS, ...storage.getJSON<Partial<Collections>>(COLLECTIONS_KEY, {}) } as Collections;
+  data.intel_note = data.intel_note.map(n => n.kind === 'rappel' ? { ...n, kind: 'reminder' } : n);
+  return data;
+};
 
 export const saveCollections = (collections: Collections) => {
   storage.setJSON(COLLECTIONS_KEY, collections);
@@ -120,6 +130,7 @@ let sessionEpoch = 0;
 export const clearCollections = () => {
   sessionEpoch++;
   storage.remove(COLLECTIONS_KEY);
+  storage.remove('trivida_intel_action_log_v1');
   storage.remove(QUEUE_KEY);
   storage.remove(LAST_SYNC_KEY);
   storage.remove(SYNC_CURSOR_KEY);
@@ -140,14 +151,17 @@ export function mapServerData(entity: EntityName, data: Record<string, unknown>)
     const localKey = key === 'localId' ? 'id' : key;
     if (!mapping.fields.includes(localKey)) continue;
     let value = rawValue;
-    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    if (['createdAt','updatedAt','date','targetDate','dueDate','nextDate','endDate','remindAt'].includes(localKey) && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
       const ts = new Date(value).getTime();
       if (!Number.isNaN(ts)) value = ts;
     }
+    // Les relations renvoyées par Mongo sont souvent numériques, les clés web sont des chaînes.
+    if (value != null && ['id','activityId','customerId','invoiceId','linkedId'].includes(localKey)) value = String(value);
+    if (entity === 'savings_goal' && localKey === 'status' && !value) continue;
     result[localKey] = value;
   }
   if (result.id == null) delete result.id;
-  return result;
+  return normalizeLegacy(entity, result);
 }
 
 /** Prépare la charge utile d'une opération push (sans champs locaux). */
@@ -162,7 +176,7 @@ export function buildPayload(entity: EntityName, record: Record<string, unknown>
   payload.localId = Number.isFinite(numericId) && String(record.id).trim() !== '' && /^\d+$/.test(String(record.id))
     ? Number(record.id)
     : String(record.id);
-  return payload;
+  return normalizeLegacy(entity, payload);
 }
 
 type Listener = (state: SyncState) => void;
@@ -237,12 +251,43 @@ export class SyncService {
     return Boolean(storage.get(TOKEN_KEYS.ACCESS));
   }
 
+  // Publier le lot dans la file une seule fois. En cas de stockage saturé,
+  // restaurer la collection avant tout envoi ou rafraîchissement de l’écran.
+  commitTransactions(next: Collections, records: EntityMap['transaction'][], op: 'INSERT' | 'DELETE', debts: EntityMap['debt'][] = [], goals: EntityMap['savings_goal'][] = []) {
+    const original = storage.get(COLLECTIONS_KEY);
+    const changes = [...goals.map(record=>({entity:"savings_goal" as const,record})),...debts.map(record=>({entity:'debt' as const,record})), ...records.map(record=>({entity:'transaction' as const,record}))];
+    if (op === 'DELETE') changes.reverse();
+    const batchId='web_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    const queue = loadQueue();
+    for (const {record,entity} of changes) {
+      const localId = String(record.id);
+      const operation=entity==='savings_goal' ? 'UPDATE' : op;
+      queue.push({
+        batchId,batchSize:changes.length,id: [entity,localId,operation,batchId].join(':'), entity, localId,
+        operation, createdAt:Date.now(), retries:0,
+        payload: operation === 'DELETE' ? {localId,id:localId} : buildPayload(entity,{...record}),
+      });
+    }
+    const data = JSON.stringify(next);
+    const pending = JSON.stringify(queue);
+    storage.set(COLLECTIONS_KEY,data);
+    if (storage.get(COLLECTIONS_KEY) !== data) throw Error('Stockage indisponible. Liste non enregistrée.');
+    storage.set(QUEUE_KEY,pending);
+    if (storage.get(QUEUE_KEY) !== pending) {
+      if (original === null) storage.remove(COLLECTIONS_KEY);
+      else storage.set(COLLECTIONS_KEY,original);
+      throw Error('Stockage insuffisant pour synchroniser la liste.');
+    }
+    this.emit({});
+    if (this.hasSession()) void this.sync();
+  }
+
   enqueue(entity: EntityName, op: SyncOperation, record: { id: string } & Record<string, unknown>) {
     const queue = loadQueue();
     const localId = String(record.id);
     // Fusionne avec une opération non encore envoyée pour la même entité/ligne.
     const existingIdx = queue.findIndex(
-      (q) => !q.syncedAt && !q.deadAt && q.entity === entity && q.localId === localId,
+      (q) => !q.batchId && !q.syncedAt && !q.deadAt && q.entity === entity && q.localId === localId,
     );
     const next: QueuedOp = {
       id: `${entity}:${localId}:${Date.now()}`,
@@ -278,23 +323,36 @@ export class SyncService {
     const epoch = sessionEpoch;
     try {
       const queue = loadQueue();
-      const pending = queue.filter((q) => !q.syncedAt && !q.deadAt && q.retries < MAX_RETRIES);
+      const waiting = queue.filter((q) => !q.syncedAt && !q.deadAt && q.retries < MAX_RETRIES);
       let sentPendingIds = new Set<string>();
-      if (pending.length > 0) {
+      while (waiting.length > 0) {
+        if(epoch!==sessionEpoch) return false;
+        const {batchId,batchSize}=waiting[0];
+        const boundary=waiting.findIndex(item=>item.batchId!==batchId);
+        const pending=waiting.splice(0,boundary<0?waiting.length:boundary);
+        if(batchId && pending.length!==batchSize) throw Error('Lot Intel incomplet.');
         const response = await syncApi.push(
           pending.map((q) => ({
             entity: q.entity,
             localId: q.localId,
             operation: q.operation,
-            payload: q.payload,
-          })),
+            payload: normalizeLegacy(q.entity, q.payload),
+          })),batchId
         );
+        if(batchId && (response?.batchId!==batchId || response?.results?.length!==pending.length || response.errors?.length)) throw Error('Confirmation du lot absente.');
         const errors = (response?.errors || []) as { entity?: string; localId?: string; error?: string; code?: string }[];
-        const results = (response?.results || []) as { entity?: string; localId?: string }[];
+        if (epoch !== sessionEpoch) return false;
+        const results = (response?.results || []) as { entity?: string; localId?: string; status?:string; serverData?:Record<string,unknown> }[];
         const okKeys = new Set(results.map((r) => `${r.entity}:${r.localId}`));
         const errorByKey = new Map(errors.map((e) => [`${e.entity}:${e.localId}`, e]));
+        // Aucun accusé de réception implicite, même si le serveur répond 200.
+        const keys = new Set(pending.map(q => [q.entity,q.localId].join(':')));
+        if (keys.size !== pending.length || [...keys].some(k => !okKeys.has(k) && !errorByKey.has(k))
+          || results.length !== okKeys.size || [...okKeys].some(k => !keys.has(k) || errorByKey.has(k))) {
+          throw Error('Confirmation de synchronisation incomplète. Opérations conservées.');
+        }
         const pendingIds = new Set(pending.map((p) => p.id));
-        sentPendingIds = pendingIds;
+        for(const id of pendingIds) sentPendingIds.add(id);
         const updated = loadQueue().map((q) => {
           if (!pendingIds.has(q.id)) return q;
           const key = `${q.entity}:${q.localId}`;
@@ -310,13 +368,27 @@ export class SyncService {
               ...(dead ? { deadAt: Date.now() } : {}),
             };
           }
-          if (okKeys.has(key) || !errors.length) {
+          if (okKeys.has(key)) {
             return { ...q, syncedAt: Date.now(), lastError: undefined, retries: 0 };
           }
           return q;
         });
         // Session fermée entre-temps : ne pas écrire dans le stockage vidé.
         if (epoch !== sessionEpoch) return false;
+        for(const r of results){
+          if(r.entity!=='intel_note' || r.status!=='conflict_server_wins') continue;
+          const winner=mapServerData('intel_note',r.serverData || {});
+          if(!winner || String(winner.id)!==String(r.localId)) throw Error('Conflit de rappel non résolu.');
+          if(updated.some(q=>!q.syncedAt && q.entity==='intel_note' && String(q.localId)===String(r.localId))) continue;
+          const data=loadCollections();
+          const i=data.intel_note.findIndex(n=>String(n.id)===String(r.localId));
+          if(i>=0) {
+            data.intel_note[i]={...data.intel_note[i],...winner,id:String(r.localId)};
+            saveCollections(data);
+            this.onRemoteChanges?.(data);
+          }
+        }
+        if(epoch!==sessionEpoch) return false;
         saveQueue(updated);
       }
 
@@ -338,7 +410,8 @@ export class SyncService {
         if (Array.isArray(meta?.errors) && meta.errors.length > 0) {
           throw new Error(`Synchronisation incomplète (${meta.errors.join(', ')})`);
         }
-        for (const change of pull?.changes || []) changes.push(change);
+        if (!Array.isArray(pull?.changes)) throw Error('Réponse de synchronisation incomplète.');
+        for (const change of pull.changes) changes.push(change);
         if (meta?.entities) {
           for (const [entity, info] of Object.entries(meta.entities)) {
             metaCounts[entity] = (metaCounts[entity] || 0) + Number(info?.returned || 0);
@@ -364,7 +437,7 @@ export class SyncService {
         // récentes que le serveur : un vieux pull ne doit pas réécrire/ressusciter
         // une ligne supprimée ou modifiée localement entre-temps.
         const protectedKeys = new Set(
-          loadQueue().filter((q) => !q.deadAt && (!q.syncedAt || q.retries > 0 || sentPendingIds.has(q.id))).map((q) => `${q.entity}:${q.localId}`),
+          loadQueue().filter((q) => !q.syncedAt || q.retries > 0 || sentPendingIds.has(q.id)).map((q) => `${q.entity}:${q.localId}`),
         );
         const collections = loadCollections();
         for (const change of changes) {
@@ -376,13 +449,7 @@ export class SyncService {
           if (!id) continue;
           const key = `${entity}:${id}`;
           const pendingForRow = protectedKeys.has(key);
-          if (pendingForRow && change.operation !== 'DELETE') continue;
-          if (pendingForRow && change.operation === 'DELETE') {
-            // Suppression distante d'une ligne ayant déjà une opération locale en attente :
-            // on retire seulement si l'opération locale n'est pas une création plus récente.
-            const queued = loadQueue().find((q) => !q.deadAt && q.entity === entity && q.localId === id);
-            if (queued && queued.operation !== 'DELETE') continue;
-          }
+          if (pendingForRow) continue;
           const list = (collections[entity] as unknown as Record<string, unknown>[]).slice();
           const idx = list.findIndex((r) => String(r.id) === id);
           if (change.operation === 'DELETE') {

@@ -9,14 +9,14 @@ import { formatDateTime } from '@/lib/format';
 export default function NotesPage() {
   const { collections, add, remove } = useData();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<'note' | 'rappel'>('note');
+  const [kind, setKind] = useState<'note' | 'reminder'>('note');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [remindAt, setRemindAt] = useState('');
   const [error, setError] = useState('');
 
-  const notes = [...collections.intel_note].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const reminderCount = notes.filter((n) => n.kind === 'rappel').length;
+  const notes = collections.intel_note.filter(n => n.status !== 'archived').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const reminderCount = notes.filter((n) => n.kind === 'reminder').length;
   const noteCount = notes.length - reminderCount;
 
   const handleCreate = (e: React.FormEvent) => {
@@ -26,7 +26,7 @@ export default function NotesPage() {
       kind,
       title: title.trim(),
       content: content.trim(),
-      remindAt: kind === 'rappel' && remindAt ? new Date(remindAt).getTime() : undefined,
+      remindAt: kind === 'reminder' && remindAt ? new Date(remindAt).getTime() : undefined,
       status: 'active',
     });
     setTitle(''); setContent(''); setRemindAt(''); setError(''); setOpen(false);
@@ -59,13 +59,13 @@ export default function NotesPage() {
       ) : (
         <div className="nt-grid">
           {notes.map((n) => (
-            <article key={n.id} className={`card nt-card ${n.kind === 'rappel' ? 'is-rappel' : ''}`}>
+            <article key={n.id} className={`card nt-card ${n.kind === 'reminder' ? 'is-rappel' : ''}`}>
               <div className="nt-card-top">
                 <span className="nt-card-icon" aria-hidden="true">
-                  {n.kind === 'rappel' ? <Bell size={18} /> : <StickyNote size={18} />}
+                  {n.kind === 'reminder' ? <Bell size={18} /> : <StickyNote size={18} />}
                 </span>
                 <div className="nt-card-tags">
-                  {n.kind === 'rappel' && <Badge variant="warning">Rappel</Badge>}
+                  {n.kind === 'reminder' && <Badge variant="warning">Rappel</Badge>}
                 </div>
                 <button
                   className="icon-btn nt-delete"
@@ -94,7 +94,7 @@ export default function NotesPage() {
           <Field label="Type">
             <div className="chip-row">
               <button type="button" className={`chip ${kind === 'note' ? 'active' : ''}`} onClick={() => setKind('note')}>Note</button>
-              <button type="button" className={`chip ${kind === 'rappel' ? 'active' : ''}`} onClick={() => setKind('rappel')}>Rappel</button>
+              <button type="button" className={`chip ${kind === 'reminder' ? 'active' : ''}`} onClick={() => setKind('reminder')}>Rappel</button>
             </div>
           </Field>
           <Field label="Titre">
@@ -103,7 +103,7 @@ export default function NotesPage() {
           <Field label="Contenu (optionnel)">
             <textarea className="textarea" value={content} onChange={(e) => setContent(e.target.value)} />
           </Field>
-          {kind === 'rappel' && (
+          {kind === 'reminder' && (
             <Field label="Date et heure du rappel">
               <input className="input" type="datetime-local" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} />
             </Field>

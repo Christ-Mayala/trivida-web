@@ -63,7 +63,7 @@ export default function RecurringPage() {
       amount: flow.amount,
       date: flow.nextDate,
       description: flow.label,
-      moduleType: undefined,
+      moduleType: 'recurring',
       linkedId: flow.id,
     });
     update('recurring_flow', flow.id, { nextDate: advanceDate(flow.nextDate, flow.frequency) });

@@ -1,5 +1,6 @@
 'use client';
 
+import { singleImpact, impact, inspect, summaryOf, type DraftRow } from '@/lib/intelBatch.mjs';
 import { calculateSavingsBreakdown } from '@/lib/format';
 import { useCallback } from 'react';
 import { useData } from '@/context/DataProvider';
@@ -25,6 +26,7 @@ type UndoPlan =
   | { action: 'reverse_savings_withdrawal'; goalId: string; transactionId: string; amount: number; previousAmount: number }
   | { action: 'restore_category_budget'; category: string | null; previousAmount: number }
   | { action: 'restore_monthly_budget'; previous: number }
+  | { action: 'delete_batch'; records: Transaction[] }
   | { action: 'delete_transaction'; transactionId: string }
   | { action: 'restore_transaction'; transactionId: string; previous: Partial<Transaction> }
   | { action: 'delete_debt'; debtId: string; transactionId: string }
@@ -71,13 +73,27 @@ const numberOr = (value: unknown, fallback = 0): number => {
 const stringOr = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
 
 export function useIntelActions() {
-  const { collections, add, update, remove } = useData();
+  const { collections, add, update, remove, commitBatch } = useData();
 
-  const undoLast = useCallback(async (): Promise<ExecuteResult> => {
+  const latestBatch = (thread: string) => {
+    const entry = readLog().reverse().find(r => r.action === 'create_transaction_batch' && r.status === 'executed' && r.actionId.startsWith('ai-'+thread+'-'));
+    return entry?.undo?.action === 'delete_batch' ? entry.undo.records : [];
+  };
+
+  const undoIntent = (thread: string, onlyBatch: boolean): IntelIntent => {
+    const last = readLog().filter(item => item.status === 'executed' && item.undo).sort((a,b)=>b.createdAt-a.createdAt)[0];
+    if (!last || (onlyBatch && (last.action !== 'create_transaction_batch' || !last.actionId.startsWith('ai-'+thread+'-')))) {
+      return {status:'clarification',question:'Aucune saisie correspondante à annuler. Rien n’a changé.'};
+    }
+    return {status:'action',action:'undo_last_intel_action',category:'sensitive',payload:{expectedActionId:last.actionId,summary:last.summary}};
+  };
+
+  const undoLast = useCallback(async (expectedActionId?: unknown): Promise<ExecuteResult> => {
     const entries = readLog().filter((entry) => entry.status === 'executed' && entry.undo);
     const entry = entries.sort((a, b) => b.createdAt - a.createdAt)[0];
     if (!entry?.undo) return { status: 'error', message: 'Aucune action Intel annulable dans cet espace.' };
 
+    if (expectedActionId && entry.actionId !== expectedActionId) return {status:'error',message:'La dernière action a changé. Vérifie son récapitulatif.'};
     const undo = entry.undo;
     try {
       switch (undo.action) {
@@ -92,7 +108,7 @@ export function useIntelActions() {
           update('savings_goal', undo.goalId, undo.previous);
           break;
         case 'restore_goal_status':
-          update('savings_goal', undo.goalId, { status: undo.previous });
+          update('savings_goal', undo.goalId, { status: undo.previous || 'active' });
           break;
         case 'reverse_savings_contribution':
           if (undo.freeWithdrawalId) remove('transaction', undo.freeWithdrawalId);
@@ -119,6 +135,9 @@ export function useIntelActions() {
         case 'restore_monthly_budget':
           saveSettings({ monthlyBudget: undo.previous });
           break;
+        case 'delete_batch':
+          commitBatch({undo:undo.records});
+          break;
         case 'delete_transaction':
           remove('transaction', undo.transactionId);
           break;
@@ -140,16 +159,18 @@ export function useIntelActions() {
           remove('intel_note', undo.noteId);
           break;
       }
-      writeLog(entries.map((item) => (item.actionId === entry.actionId ? { ...item, status: 'undone', undoneAt: Date.now() } : item)));
+      writeLog(readLog().map((item) => (item.actionId === entry.actionId ? { ...item, status: 'undone', undoneAt: Date.now() } : item)));
       return { status: 'executed', summary: `Annulation de : ${entry.summary}`, undoAvailable: false };
     } catch (error) {
       return { status: 'error', message: error instanceof Error ? error.message : 'Annulation impossible.' };
     }
-  }, [add, remove, update, collections]);
+  }, [add, remove, update, collections, commitBatch]);
 
   const execute = useCallback(
     async ({ action, payload, confirmed, allowDirectSimpleAction, idempotencyKey, authorizedOnceFor }: ExecuteOptions): Promise<ExecuteResult> => {
+      const session = storage.get('session_id');
       if (!(await syncPrivacy())) return { status: 'error', message: 'Impossible de vérifier les autorisations.' };
+      if (session !== storage.get('session_id')) return {status:'error',message:'Session modifiée. Renvoie ta demande.'};
       const settings = getSettings();
       // La fenêtre ne donne son accord que pour la demande affichée, sans écrire dans les préférences.
       const authorizedOnce = confirmed === true && typeof authorizedOnceFor === 'string'
@@ -331,6 +352,17 @@ export function useIntelActions() {
             }
             break;
           }
+          case 'create_transaction_batch': {
+            const rows = payload.rows as DraftRow[];
+            const check = inspect(rows);
+            if (!check.valid) throw Error('Liste incomplète.');
+            const forecast=impact(check,collections?.transaction||[],storage.getJSON('category_budgets',[]),String(payload.currency||'XAF'));
+            const records = commitBatch({ rows, acceptDuplicates:payload.acceptDuplicates === true });
+            undo = {action:'delete_batch',records};
+            summary = records.length + (records.length > 1 ? ' opérations enregistrées' : ' opération enregistrée')
+              + '\n' + summaryOf(check,String(payload.currency || 'XAF')) + (forecast?'\n'+forecast:'');
+            break;
+          }
           case 'create_transaction': {
             const category = stringOr(payload.category).trim();
             if (!category) return { status: 'error', message: 'Catégorie invalide.' };
@@ -342,6 +374,10 @@ export function useIntelActions() {
               description: stringOr(payload.description).slice(0, 200),
             });
             summary = `${tx.type === 'revenu' ? 'Revenu' : 'Dépense'} de ${tx.amount.toLocaleString('fr-FR')} XAF enregistré.`;
+            if(collections?.transaction){
+              const outlook=singleImpact(tx,collections.transaction,storage.getJSON('category_budgets',[]),storage.get('currency')||'XAF');
+              if(outlook) summary+='\n'+outlook;
+            }
             undo = { action: 'delete_transaction', transactionId: tx.id };
             entityId = tx.id;
             break;
@@ -350,6 +386,9 @@ export function useIntelActions() {
             const transactionId = stringOr(payload.transactionId);
             const oldTx = collections.transaction.find((item) => String(item.id) === transactionId);
             if (!oldTx) return { status: 'error', message: 'Transaction introuvable.' };
+            if (payload.expectedAmount != null && (Number(oldTx.amount) !== payload.expectedAmount || oldTx.description !== payload.label)) {
+              throw Error('La transaction a déjà changé. Vérifie-la dans Transactions.');
+            }
             const changes = (payload.changes ?? {}) as Partial<Transaction>;
             update('transaction', transactionId, changes);
             summary = 'Transaction modifiée.';
@@ -433,7 +472,7 @@ export function useIntelActions() {
             if (!oldNote) return { status: 'error', message: 'Note ou rappel introuvable.' };
             const changes = (payload.changes ?? {}) as Partial<Note>;
             update('intel_note', noteId, changes);
-            summary = `${oldNote.kind === 'rappel' ? 'Rappel' : 'Note'} #${noteId} modifié.`;
+            summary = `${oldNote.kind === 'reminder' ? 'Rappel' : 'Note'} #${noteId} modifié.`;
             undo = { action: 'restore_note', noteId, previous: oldNote };
             entityId = noteId;
             break;
@@ -444,13 +483,13 @@ export function useIntelActions() {
             const oldNote = collections.intel_note.find((item) => String(item.id) === noteId);
             if (!oldNote) return { status: 'error', message: 'Note ou rappel introuvable.' };
             update('intel_note', noteId, { status: 'archived' });
-            summary = `${oldNote.kind === 'rappel' ? 'Rappel' : 'Note'} #${noteId} archivé.`;
+            summary = `${oldNote.kind === 'reminder' ? 'Rappel' : 'Note'} #${noteId} archivé.`;
             undo = { action: 'restore_note', noteId, previous: { ...oldNote, status: oldNote.status || 'active' } };
             entityId = noteId;
             break;
           }
           case 'undo_last_intel_action':
-            return undoLast();
+            return undoLast(payload.expectedActionId);
         }
 
         const entry: LogEntry = {
@@ -469,10 +508,10 @@ export function useIntelActions() {
         return { status: 'error', message: error instanceof Error ? error.message : 'Action impossible.' };
       }
     },
-    [collections, undoLast],
+    [collections, undoLast, commitBatch],
   );
 
-  return { execute, undoLast };
+  return { execute, undoLast, latestBatch, undoIntent };
 };
 
 function loadCategoryBudgetAmount(category: string): number {

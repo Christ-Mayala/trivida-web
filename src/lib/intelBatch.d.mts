@@ -1,0 +1,37 @@
+import type { Transaction } from './types';
+export function paymentRow(text:string):DraftRow|null;
+export function receiptRows(text:string,statement?:boolean):DraftRow[];
+export function extractList(text:string,currency:string,mode:string,extract:(prompt:string,text:string)=>Promise<string>):Promise<DraftRow[]>;
+export function resolveGoals(rows:DraftRow[],goals:import('./types').SavingsGoal[]):DraftRow[];
+export function caution(text:string):string;
+export function impact(check:ReturnType<typeof inspect>,history?:Transaction[],budgets?:{category:string;amount:number}[],currency?:string):string;
+export function singleImpact(t:Transaction,history:Transaction[],budgets:{category:string;amount:number}[],currency:string):string;
+export function protectedText(text:string):string;
+export function protectedChat(turns:{text:string;isBot:boolean}[],ask:(prompt:string,text:string)=>Promise<string>):Promise<string>;
+export function natural(text:string):string;
+export function question(rows:DraftRow[]):string;
+export function continueDraft(rows:DraftRow[],answer:string):{rows?:DraftRow[];review?:boolean;cancel?:boolean;error?:string};
+export function purchaseContext(text:string,messages:{isBot:boolean;text:string}[]):string|undefined;
+export function isPurchaseRetry(text:string):boolean;
+export function monthAnswer(text:string,history:Transaction[],currency:string):string|undefined;
+export const intentPrompt:string;
+export function routeTurn(text:string):string;
+export function conversationRows(text:string):DraftRow[]|null;
+export function readModelTurn(text:string,reply:string):{rows:DraftRow[];answer?:never}|{answer:string;rows?:never};
+export function draftQuestion(rows:DraftRow[]):string;
+export function draftTurn(rows:DraftRow[],text:string,history:Transaction[],currency:string):ReturnType<typeof continueDraft>;
+export interface DraftRow { receiptPrice?:string; pricing?:{count:number;price:number}; imported?:boolean; payment?:boolean;goalName?:string;goalId?:string;unresolved?:boolean; description: string; amount: string; day: string; type: 'depense'|'revenu'|'loan_in'|'loan_out'; category: string }
+export const categories: Record<DraftRow['type'],string[]>;
+export function dayKey(date: number): string;
+export function followUp(text:string): 'undo'|'correct'|null;
+export function correctionIntent(text:string,records:Transaction[]):import('./intelActions').IntelIntent;
+export function wantsList(text: string): boolean;
+export function localRows(text: string): DraftRow[] | null;
+export function newRow(): DraftRow;
+export function extractionPrompt(currency: string, day: string): string;
+export function modelRows(content: string, text: string): DraftRow[];
+export function correction(rows: DraftRow[], phrase: string): DraftRow[] | null;
+export function inspect(rows: DraftRow[], history?: Transaction[]): {
+ transactions: Omit<Transaction,'id'>[]; warnings: number[]; matches:Record<number,string>; missing: number; valid: boolean; spent:number; income:number; saved:number;
+};
+export function summaryOf(check: ReturnType<typeof inspect>, currency: string): string;

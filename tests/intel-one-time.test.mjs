@@ -13,7 +13,7 @@ const ctx = {
   useCallback: fn => fn,
   syncPrivacy: async () => true,
   getSettings: () => ({ intelSensitiveActionsEnabled: enabled }),
-  storage: { getJSON: () => log, setJSON: (_, entries) => { log = entries; } },
+  storage: { get: () => 'test', getJSON: () => log, setJSON: (_, entries) => { log = entries; } },
   INTEL_ACTIONS: { allocate_free_savings: { category: 'sensitive' } },
   calculateSavingsBreakdown: () => ({ free: 25000 }),
   useData: () => ({

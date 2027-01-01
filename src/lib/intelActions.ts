@@ -17,6 +17,7 @@ export type IntelAction =
   | 'allocate_free_savings'
   | 'set_budget'
   | 'archive_budget'
+  | 'create_transaction_batch'
   | 'create_transaction'
   | 'update_transaction'
   | 'create_debt'
@@ -56,6 +57,7 @@ export const INTEL_ACTIONS: Record<IntelAction, IntelActionDefinition> = {
   allocate_free_savings: { category: 'sensitive', label: 'Affecter l’épargne libre' },
   set_budget: { category: 'sensitive', label: 'Définir un budget' },
   archive_budget: { category: 'sensitive', label: 'Archiver un budget' },
+  create_transaction_batch: { category: 'sensitive', label: 'Enregistrer des opérations' },
   create_transaction: { category: 'sensitive', label: 'Enregistrer une transaction' },
   update_transaction: { category: 'sensitive', label: 'Modifier une transaction' },
   create_debt: { category: 'sensitive', label: 'Créer une dette' },
@@ -413,21 +415,21 @@ export const parseIntelIntent = (
     const date = futureDate(value);
     if (date) changes.remindAt = date;
     if (Object.keys(changes).length === 0) return ask('Quelle information veux-tu modifier : le titre, le contenu ou la date du rappel ?');
-    return { status: 'action', action: note.kind === 'rappel' ? 'update_reminder' : 'update_note', category: 'sensitive', payload: { noteId: note.id, changes } };
+    return { status: 'action', action: note.kind === 'reminder' ? 'update_reminder' : 'update_note', category: 'sensitive', payload: { noteId: note.id, changes } };
   }
 
   if (/archiv|supprim|retire|delete|remove/i.test(value) && /(note|rappel)/.test(lower)) {
     const ref = noteReference(value);
     const note = findNote(collections.intel_note, ref);
     if (!note) return ask('Quelle note ou quel rappel veux-tu archiver ? Donne son titre ou son identifiant.');
-    return { status: 'action', action: note.kind === 'rappel' ? 'archive_reminder' : 'archive_note', category: 'sensitive', payload: { noteId: note.id } };
+    return { status: 'action', action: note.kind === 'reminder' ? 'archive_reminder' : 'archive_note', category: 'sensitive', payload: { noteId: note.id } };
   }
 
   if (/archiv|supprim|retire|delete|remove/i.test(value) && /(note|rappel)/.test(lower)) {
     const ref = noteReference(value);
     const note = findNote(collections.intel_note, ref);
     if (!note) return ask('Quelle note ou quel rappel veux-tu archiver ? Donne son titre ou son identifiant.');
-    return { status: 'action', action: note.kind === 'rappel' ? 'archive_reminder' : 'archive_note', category: 'sensitive', payload: { noteId: note.id } };
+    return { status: 'action', action: note.kind === 'reminder' ? 'archive_reminder' : 'archive_note', category: 'sensitive', payload: { noteId: note.id } };
   }
 
   return { status: 'not_action' };
@@ -466,6 +468,7 @@ export const describeIntelAction = (action: IntelAction, payload: Record<string,
     case 'create_transaction':
       return `${payload.type === 'revenu' ? 'Revenu' : 'Dépense'} : ${amount(payload.amount)}\nCatégorie : ${String(payload.category || '')}`;
     case 'update_transaction':
+      if (payload.expectedAmount != null) return String(payload.label) + ' · ' + amount(payload.expectedAmount) + ' → ' + amount((payload.changes as {amount:number}).amount);
       return `Modifier la transaction #${String(payload.transactionId || '')}`;
     case 'create_debt':
       return `Dette ${payload.type === 'i_owe' ? 'que tu dois' : 'qu’on te doit'}\nContact : ${String(payload.contactName || '')}\nMontant : ${amount(payload.amount)}`;
@@ -483,6 +486,7 @@ export const describeIntelAction = (action: IntelAction, payload: Record<string,
     case 'archive_reminder':
       return `Archiver le rappel #${String(payload.noteId || '')}`;
     case 'undo_last_intel_action':
+      if (payload.summary) return 'Annuler cette action ?\n' + String(payload.summary);
       return 'Annuler la dernière action Intel contre laquelle une annulation est possible';
     default:
       return action;

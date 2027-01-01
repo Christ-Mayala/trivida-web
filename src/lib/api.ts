@@ -271,10 +271,10 @@ export const workspaceApi = {
 };
 
 export const syncApi = {
-  push: (operations: unknown[]) =>
-    authenticatedJson<{ results: unknown[]; errors: unknown[]; syncedCount: number }>('/sync/push', {
+  push: (operations: unknown[],batchId?:string) =>
+    authenticatedJson<{ results: unknown[]; errors: unknown[]; syncedCount: number; batchId?:string }>(batchId?'/sync/push-atomic':'/sync/push', {
       method: 'POST',
-      body: JSON.stringify({ operations }),
+      body: JSON.stringify({ operations,batchId }),
     }),
   pull: (options: SyncPullOptions = {}) => {
     const params: string[] = [];
