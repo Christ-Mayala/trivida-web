@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
   };
 
   const handleVerifyReset = async () => {
-    if (!code || code.length !== 8) {
+    if (!/^\d{6}$/.test(code)) {
       setError('Veuillez saisir le code reçu par email');
       return;
     }
@@ -132,7 +132,7 @@ export default function ForgotPasswordPage() {
           <Field label="Code reçu par email">
             <div className="input-icon-wrap">
               <KeyRound size={16} className="input-icon" aria-hidden="true" />
-              <input className="input input-with-icon" autoComplete="one-time-code" maxLength={8} placeholder="Code à 8 caractères" value={code} onChange={(e) => setCode(e.target.value)} />
+              <input className="input input-with-icon" autoComplete="one-time-code" inputMode="numeric" placeholder="Code à 6 chiffres" value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ''))} />
             </div>
           </Field>
           <button className="btn btn-primary btn-block btn-lg" type="submit" aria-busy={loading} disabled={loading}>
