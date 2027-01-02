@@ -22,6 +22,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useData } from '@/context/DataProvider';
+import { DashboardInstall } from '@/components/InstallPrompt';
 import { useAuth } from '@/context/AuthProvider';
 import { useTheme } from '@/context/ThemeProvider';
 import { PageHeader, Card } from '@/components/ui';
@@ -260,6 +261,7 @@ export default function DashboardPage() {
           </div>
         </div>
       </Card>
+      {user && !isGuest && <DashboardInstall key={user._id || user.id} account={user._id || user.id || 'local'} />}
 
       <div className="dash-kpis">
         {kpis.map(({ href, label, value, hint, icon: Icon, tone }) => (

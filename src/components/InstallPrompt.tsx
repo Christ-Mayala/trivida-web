@@ -1,7 +1,9 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
+import { useOnboarding } from '@/context/OnboardingProvider';
 import { storage } from '@/lib/storage';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -31,7 +33,13 @@ function ensureListeners() {
     installed = true;
     notify();
   });
-  if (window.matchMedia?.('(display-mode: standalone)').matches) installed = true;
+  const ios = navigator as Navigator & { standalone?: boolean };
+  installed = !!ios.standalone || window.matchMedia('(display-mode: standalone)').matches;
+}
+
+export function isAppleMobile() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
 /** Indique si le navigateur propose l'installation directe de l'application. */
@@ -59,14 +67,19 @@ export function subscribeInstallState(listener: () => void): () => void {
 export async function promptAppInstall(): Promise<InstallPromptOutcome> {
   ensureListeners();
   if (!deferredPrompt) return 'unavailable';
-  await deferredPrompt.prompt();
-  const choice = await deferredPrompt.userChoice.catch(() => ({ outcome: 'dismissed' as const }));
+  const event = deferredPrompt;
   deferredPrompt = null;
-  notify();
-  return choice.outcome;
+  try {
+    await event.prompt();
+    return (await event.userChoice).outcome;
+  } catch {
+    return 'unavailable';
+  } finally {
+    notify();
+  }
 }
 
-/** Invite d'installation discrète : n'apparaît que si le navigateur la propose. */
+/** Propose le guide Safari sur iOS et l’invite native sur les navigateurs compatibles. */
 export function InstallPrompt({ variant = 'sidebar' }: { variant?: 'sidebar' | 'mobile' }) {
   const [, setTick] = useState(0);
   const [dismissed, setDismissed] = useState(true);
@@ -81,10 +94,10 @@ export function InstallPrompt({ variant = 'sidebar' }: { variant?: 'sidebar' | '
     };
   }, []);
 
-  if (dismissed || installed || !deferredPrompt) return null;
+  if (dismissed || installed || (!deferredPrompt && !isAppleMobile())) return null;
 
   const install = async () => {
-    await promptAppInstall();
+    if (await promptAppInstall() === 'unavailable') window.location.assign('/installation');
   };
 
   const dismiss = () => {
@@ -115,5 +128,63 @@ export function InstallPrompt({ variant = 'sidebar' }: { variant?: 'sidebar' | '
         <X size={13} />
       </button>
     </div>
+  );
+}
+
+const week = 7 * 24 * 60 * 60 * 1000;
+
+export function DashboardInstall({ account }: { account: string }) {
+  const router = useRouter();
+  const { tourActive, screenTourActive } = useOnboarding();
+  const key = 'install_after_' + account;
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (tourActive || screenTourActive) {
+      setVisible(false);
+      return;
+    }
+    const sync = () => {
+      setVisible(!isAppInstalled() && Number(storage.get(key) || 0) <= Date.now());
+    };
+    // Laisser le tutoriel du tableau de bord démarrer avant de proposer l’installation.
+    const timer = window.setTimeout(sync, 2000);
+    const unsubscribe = subscribeInstallState(sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      window.removeEventListener('storage', sync);
+    };
+  }, [key, tourActive, screenTourActive]);
+
+  function postpone() {
+    storage.set(key, String(Date.now() + week));
+    setVisible(false);
+  }
+
+  async function install() {
+    const outcome = await promptAppInstall();
+    postpone();
+    if (outcome === 'unavailable') {
+      const section = isAppleMobile() ? 'apple' : /Android/i.test(navigator.userAgent) ? 'android' : 'ordinateur';
+      router.push('/installation#' + section);
+    }
+  }
+
+  if (!visible || tourActive || screenTourActive) return null;
+  return (
+    <aside className="dashboard-install" aria-label="Installation de Trivida">
+      <div>
+        <strong>Gardez Trivida à portée de main</strong>
+        <p>{isAppleMobile() ? 'Ajoutez Trivida à votre écran d’accueil.' : 'Ouvrez votre tableau de bord en un clic.'}</p>
+      </div>
+      <div className="dashboard-install-actions">
+        <button type="button" className="btn" onClick={install}>
+          <Download size={16} /> Installer Trivida
+        </button>
+        <button type="button" className="btn btn-outline" onClick={postpone}>Plus tard</button>
+      </div>
+    </aside>
   );
 }

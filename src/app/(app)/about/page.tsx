@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { Modal, PageHeader } from '@/components/ui';
 import {
-  canInstallApp, isAppInstalled, promptAppInstall, subscribeInstallState,
+  isAppleMobile, canInstallApp, isAppInstalled, promptAppInstall, subscribeInstallState,
 } from '@/components/InstallPrompt';
 
 export default function AboutPage() {
@@ -26,6 +26,10 @@ export default function AboutPage() {
 
   const handleInstall = async () => {
     if (installed) return;
+    if (isAppleMobile()) {
+      window.location.assign('/installation');
+      return;
+    }
     const outcome = await promptAppInstall();
     if (outcome === 'unavailable') setHelpOpen(true);
   };

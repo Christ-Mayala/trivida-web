@@ -235,7 +235,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </div>
         <div className="sidebar-foot">
-          <InstallPrompt variant="sidebar" />
+          {(isGuest || pathname !== '/dashboard') && <InstallPrompt variant="sidebar" />}
         </div>
       </aside>
 
@@ -290,7 +290,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="main-content">{children}</div>
       </main>
 
-      <InstallPrompt variant="mobile" />
+      {isGuest && <InstallPrompt variant="mobile" />}
 
       <dialog className="studio-menu" ref={menu} aria-label="Navigation rapide"
         onCancel={() => setMobileMenuOpen(false)}

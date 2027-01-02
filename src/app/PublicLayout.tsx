@@ -76,12 +76,14 @@ export function Footer() {
             Vos finances personnelles et votre activité professionnelle, réunies
             dans un seul tableau de bord.
           </p>
-          <a href={home + '#installation'}>
+          <Link href="/installation">
             <Download size={17} /> Installer Trivida
-          </a>
+          </Link>
         </div>
         <div>
           <h3>Découvrir</h3>
+          <Link href="/guides/budget-mensuel">Budget mensuel en F CFA</Link>
+          <Link href="/guides/suivi-factures">Suivi des factures</Link>
           <a href={home + '#apercu'}>Tableau de bord</a>
           <a href={home + '#fonctionnalites'}>Simulations</a>
           <a href={home + '#intel'}>Trivida Intel</a>

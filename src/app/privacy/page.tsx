@@ -1,12 +1,8 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 
-export const metadata: Metadata = {
-  title: 'Politique de confidentialité — Trivida',
-  description:
-    'Comment Trivida collecte, utilise, stocke et protège vos données personnelles et financières.',
-};
+export const metadata = publicMetadata('/privacy');
 
 const TOC = [
   { id: 'donnees', label: 'Données collectées' },

@@ -1,5 +1,5 @@
 # Configuration Netlify pour Trivida (Next.js 15 App Router)
-# Site attendu : https://trivida.netlify.app (origine autorisée par l'API dryApi en ligne).
+# Site attendu : https://trivida.site (origine autorisée par l'API dryApi en ligne).
 # Si le domaine change, mettre à jour ALLOWED_ORIGINS / CORS_ORIGINS côté API (Render)
 # et l'origine de l'API ci-dessous si NEXT_PUBLIC_API_URL change.
 

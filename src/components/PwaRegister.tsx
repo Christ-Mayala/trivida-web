@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isAppInstalled } from './InstallPrompt';
 
 /** Enregistre le service worker qui rend l'app disponible hors ligne. */
 export function PwaRegister() {
   useEffect(() => {
+    // Écouter l’invite native dès la page de connexion.
+    isAppInstalled();
     if (typeof window === 'undefined') return;
     if (!('serviceWorker' in navigator)) return;
     const register = () => {

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthProvider';
 import {
   canInstallApp,
+  isAppleMobile,
   promptAppInstall,
   subscribeInstallState,
 } from '@/components/InstallPrompt';
@@ -475,7 +476,9 @@ function Devices() {
     dialog.current?.showModal();
   }
   const [ready, set] = useState(false);
+  const [apple, setApple] = useState(false);
   useEffect(() => {
+    setApple(isAppleMobile());
     const sync = () => set(canInstallApp());
     sync();
     return subscribeInstallState(sync);
@@ -560,17 +563,25 @@ function Devices() {
             </div>
           </li>
         </ul>
-        <div className={s.download}>
-          <a href={playStore} target="_blank" rel="noopener noreferrer">
-            <Smartphone size={21} /> Installer sur Android <ArrowUpRight size={17} />
-          </a>
-          <a href={playStore} target="_blank" rel="noopener noreferrer">100+ téléchargements sur Google Play</a>
-        </div>
+        {apple ? (
+          <Link className={s.primary} href="/installation">
+            <Smartphone size={20} /> Installer sur iPhone ou iPad
+          </Link>
+        ) : (
+          <div className={s.download}>
+            <a href={playStore} target="_blank" rel="noopener noreferrer">
+              <Smartphone size={21} /> Installer sur Android <ArrowUpRight size={17} />
+            </a>
+            <a href={playStore} target="_blank" rel="noopener noreferrer">100+ téléchargements sur Google Play</a>
+          </div>
+        )}
         {ready ? (
-          <button className={s.primary} onClick={() => void promptAppInstall()}>
+          <button className={s.primary} onClick={async () => {
+            if (await promptAppInstall() === 'unavailable') window.location.assign('/installation');
+          }}>
             <Download /> Installer Trivida
           </button>
-        ) : (
+        ) : !apple && (
           <details>
             <summary>
               <Download size={18} />
@@ -632,7 +643,7 @@ export default function Landing() {
             <em>en toute clarté.</em>
           </h1>
           <p>
-            Gérez vos dépenses, votre épargne et votre activité professionnelle
+            Gérez votre budget en francs CFA (XAF), votre épargne et votre activité professionnelle
             au même endroit, sur web et mobile.
           </p>
           <div className={s.actions}>

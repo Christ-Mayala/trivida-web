@@ -213,3 +213,24 @@ dialog.modal-overlay:not([open]) { display: none }
   .studio-menu[open] { animation:open-menu .28s var(--ease) both; }
   @keyframes open-menu { from { opacity:0; transform:translateY(24px); } }
 }
+
+.dashboard-install, .dashboard-install-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dashboard-install {
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 16px;
+  padding: 16px;
+  margin-block: 16px;
+}
+.dashboard-install p { margin: 4px 0 0; font-size: 14px; }
+.dashboard-install-actions .btn { min-height: 44px; white-space: normal; }
+
+@media (max-width: 600px) {
+  .dashboard-install-actions .btn { width: auto; padding-inline: 12px; }
+}

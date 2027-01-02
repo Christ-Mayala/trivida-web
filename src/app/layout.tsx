@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: 'Trivida — Gestion financière',
   description: 'Gestion financière en XAF : dépenses, revenus, objectifs, dettes, factures, stock, rapports et assistant financier.',
   manifest: '/manifest.webmanifest',
+  robots: { index: false, follow: true },
   applicationName: 'Trivida',
   appleWebApp: {
     capable: true,
